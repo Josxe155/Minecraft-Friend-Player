@@ -1,5 +1,6 @@
 'use strict';
 const readline=require('node:readline/promises');
+const {compatibleVersion}=require('./versions');
 const norm=v=>String(v||'').normalize('NFKC').trim().toLowerCase();
 function summarize(s){
  const p=s?.customProperties||{};
@@ -9,7 +10,7 @@ async function selectWorld(sessions,{friendHost='',worldName='',version='',choos
  if(!Array.isArray(sessions)||!sessions.length)throw Error('No hay mundos de amigos disponibles. Abre el mundo y comprueba la amistad y permisos.');
  const list=sessions.filter(s=>{
   const p=summarize(s);
-  return (!friendHost||norm(p.host)===norm(friendHost))&&(!worldName||norm(p.world)===norm(worldName))&&(!version||norm(p.version)===norm(version));
+  return (!friendHost||norm(p.host)===norm(friendHost))&&(!worldName||norm(p.world)===norm(worldName))&&(!version||compatibleVersion(version,p.version));
  });
  if(!list.length)throw Error('El mundo configurado no está disponible o no coincide con la versión; no se intentará otro mundo.');
  if(friendHost&&worldName&&list.length===1)return list[0];

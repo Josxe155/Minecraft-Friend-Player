@@ -42,7 +42,9 @@ npm run doctor
 npm test
 ```
 
-La configuración usa los transportes JavaScript para evitar depender de compilación nativa. Comprueba la instalación real en tu dispositivo; Android puede suspender Termux en segundo plano. No se ha validado aún físicamente en Android.
+La configuración usa los transportes JavaScript para evitar depender de compilación nativa. `.npmrc` desactiva los scripts de instalación y omite dependencias opcionales; no actives las compilaciones nativas para este cliente.
+
+**Bot-Hosting:** la instalación completa verificada ocupa aproximadamente 690 MiB (sin contar caché ni datos privados); reserva al menos 1 GiB de almacenamiento. Un plan de 512 MB no permite instalarla completa. Los 256 MB de RAM y el soporte de UDP/WebRTC deben comprobarse en una partida real. Si la consola no es interactiva, configura primero `config.local.json` y los secretos privados y luego arranca con `npm start`. Comprueba la instalación real en tu dispositivo; Android puede suspender Termux en segundo plano. No se ha validado aún físicamente en Android.
 
 ## ⚙️ Configurar y ejecutar
 Ejecuta `npm run setup` o `npm start` por primera vez. La terminal te pedirá tu gamertag, nombre para invocar al bot, anfitrión, mundo, versión y las claves gratuitas de IA (opcionales, no se muestran al teclear). Para reconfigurar, ejecuta `npm run setup`.
@@ -50,7 +52,7 @@ Ejecuta `npm run setup` o `npm start` por primera vez. La terminal te pedirá tu
 Si prefieres configurarlo a mano, copia `config.example.json` a `config.local.json` (Windows: `Copy-Item config.example.json config.local.json`; Termux/Linux: `cp config.example.json config.local.json`).
 - `connection: "friend"`: mundo compartido con tu cuenta de Xbox. Completa `friendHost` y `worldName` exactos o selecciona el mundo en terminal.
 - `connection: "lan"`: dispositivo anfitrión conectado a tu red, con su IP y puerto disponibles.
-- `version`: opcional; si es necesario, indica la versión exacta del juego.
+- `version`: inicial `26.52`, compatible con el esquema 1.26.51 (protocolo 2193). Cambia a `26.60` u otra versión admitida cuando actualices Minecraft. Al arrancar en una terminal interactiva se pregunta si deseas cambiarla y guarda la elección en `config.local.json`. Si no hay terminal interactiva (por ejemplo Bot-Hosting), se lee el archivo privado sin esperar una respuesta; configura `MFP_PROMPT_VERSION=1` si la consola del alojamiento admite entrada de texto. La elección tiene 30 segundos de espera; si no respondes, conserva la anterior. No se cambia a una versión incompatible automáticamente.
 - `account`: alias local de la cuenta del bot. Inicia sesión con una cuenta independiente y autorizada mediante el flujo oficial de Microsoft cuando se solicite. Nunca se piden contraseñas en el código.
 - `autoReconnect`: desactivado inicialmente. Si lo activas, el modo de amigo exige un anfitrión y mundo exactos; se permiten hasta tres reintentos y no se reintenta una expulsión explícita.
 

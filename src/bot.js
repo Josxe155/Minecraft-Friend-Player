@@ -1,9 +1,10 @@
 'use strict';
 const {EventEmitter}=require('node:events');
 const {LifeState}=require('./life');
+const {protocolVersionFor}=require('./versions');
 const {selectWorld,chooseInteractively}=require('./world-selector');
 function optionsFor(config,{choose=chooseInteractively,onWorldSelected=()=>{}}={}){
- const base={username:config.account,offline:false,profilesFolder:config.profilesFolder,raknetBackend:'jsp-raknet',nethernet:{webrtcBackend:'werift'},...(config.version?{version:config.version}:{})};
+ const base={username:config.account,offline:false,profilesFolder:config.profilesFolder,viewDistance:4,raknetBackend:'jsp-raknet',nethernet:{webrtcBackend:'werift'},...(config.version?{version:protocolVersionFor(config.version)}:{})};
  if(config.connection==='friend')return {...base,world:{pickSession:async list=>{const selected=await selectWorld(list,{friendHost:config.friendHost,worldName:config.worldName,version:config.version,choose});onWorldSelected(selected);return selected;}}};
  return {...base,host:config.lanHost,port:config.lanPort,nethernet:{...base.nethernet,signalling:'lan'}};
 }
@@ -17,6 +18,7 @@ class BedrockBot extends EventEmitter {
   const factory=this.createClient||require('bedrock-protocol').createClient;
   const gen=++this.generation;
   const client=factory(optionsFor(this.config,{choose:this.choose,onWorldSelected:s=>{if(this.generation!==gen||this.closed)return;const p=s.customProperties||{};this.worldIdentity='friend:'+String(p.hostName||'')+'|'+String(p.worldName||'');}}));
+  client.viewDistance=4; // Lower chunk radius for small hosts.
   this.client=client;const current=()=>this.client===client&&this.generation===gen;
   const finish=reason=>{
    if(!current())return;

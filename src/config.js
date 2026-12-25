@@ -2,12 +2,13 @@
 const fs=require('node:fs');
 const path=require('node:path');
 const root=path.resolve(__dirname,'..');
+const {normalizeVersion,DEFAULT_VERSION}=require('./versions');
 function checkConfig(value){
  if(!value||typeof value!=='object'||Array.isArray(value))throw Error('La configuración debe ser un objeto JSON.');
  const clean=(key,max=100)=>{const v=value[key];if(v==null)return '';if(typeof v!=='string'||v.length>max||/[\x00-\x1f\x7f]/.test(v))throw Error('Configuración inválida: '+key);return v.trim();};
  const connection=clean('connection');if(!['friend','lan'].includes(connection))throw Error('connection debe ser friend o lan (no un servidor dedicado).');
  const account=clean('account');if(!account)throw Error('Indica un alias local para la cuenta del bot.');
- const friendHost=clean('friendHost'),worldName=clean('worldName'),version=clean('version'),lanHost=clean('lanHost');
+ const friendHost=clean('friendHost'),worldName=clean('worldName'),version=normalizeVersion(clean('version'))||DEFAULT_VERSION,lanHost=clean('lanHost');
  const owner=clean('owner'),botAlias=clean('botAlias')||'Friend';
  const firebaseProjectId=clean('firebaseProjectId'),firebaseCredentialPath=clean('firebaseCredentialPath',500),firebaseDatabaseUrl=clean('firebaseDatabaseUrl',300);
  if(firebaseDatabaseUrl){let url;try{url=new URL(firebaseDatabaseUrl);}catch{throw Error('URL de Realtime Database no válida.');}

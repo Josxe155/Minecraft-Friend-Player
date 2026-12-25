@@ -4,6 +4,7 @@ const path=require('node:path');
 const {Writable}=require('node:stream');
 const readline=require('node:readline/promises');
 const {root,checkConfig}=require('./config');
+const {DEFAULT_VERSION,assertSupported}=require('./versions');
 const {readObject,atomicWrite}=require('./local-store');
 async function ask(label,old=''){
  const io=readline.createInterface({input:process.stdin,output:process.stdout});
@@ -36,7 +37,7 @@ async function setup(){
   lanHost=await ask('IP local del anfitrión',previous.lanHost||'');
   lanPort=Number(await ask('Puerto LAN',String(previous.lanPort||19132)));
  }
- const version=await ask('Versión exacta de Bedrock (recomendado; Enter usa predeterminada)',previous.version||'');
+ const version=await ask('Versión de Bedrock (ej. 26.52)',previous.version||DEFAULT_VERSION);
  const everyone=(await ask('¿Permitir que otros jugadores lo invoquen por su nombre? (s/n)',previous.chatAccess==='mentions'?'s':'n')).toLowerCase()==='s';
  console.log('Los mensajes dirigidos al bot pueden enviarse a Groq/OpenRouter y guardar el contexto en tu Firestore privado. No se guarda el chat general. Usa tu cuenta del plan gratuito; no introduzcas claves de cuentas de pago.');
  const free=(await ask('¿Confirmas que tu cuenta de Groq usa el plan Free, sin facturación? (s/n)',previous.groqFreePlanConfirmed?'s':'n')).toLowerCase()==='s';
@@ -50,7 +51,7 @@ async function setup(){
  if(groq)secrets.groq=groq;if(router)secrets.openrouter=router;
  const autoReconnect=(await ask('¿Reintentar conexión tras una caída temporal? (s/n)',previous.autoReconnect?'s':'n')).toLowerCase()==='s';
  const config={account,connection,friendHost,worldName,version,lanHost,lanPort,autoReconnect,owner,botAlias,chatAccess:everyone?'mentions':'owner',firebaseProjectId,firebaseCredentialPath,firebaseDatabaseUrl,groqFreePlanConfirmed:free};
- checkConfig(config);atomicWrite(configFile,config);atomicWrite(secretsFile,secrets);
+ const validated=checkConfig(config);assertSupported(validated.version);config.version=validated.version;atomicWrite(configFile,config);atomicWrite(secretsFile,secrets);
  console.log('Configuración guardada de forma local. Ejecuta npm start para iniciar el bot.');
  return config;
 }

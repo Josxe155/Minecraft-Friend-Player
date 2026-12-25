@@ -6,7 +6,7 @@ const {checkConfig}=require('../src/config');
 const {selectWorld}=require('../src/world-selector');
 const {LifeState}=require('../src/life');
 const {BedrockBot,optionsFor}=require('../src/bot');
-const config=checkConfig({account:'bot-test',connection:'friend',friendHost:'Amigo',worldName:'Mundo'});
+const config=checkConfig({account:'bot-test',connection:'friend',friendHost:'Amigo',worldName:'Mundo',version:'1.26.70'});
 const a={customProperties:{hostName:'Amigo',worldName:'Mundo',version:'1.26.70'}},b={customProperties:{hostName:'Otro',worldName:'Mundo',version:'1.26.70'}};
 test('solo mundo exacto o selección humana; no se conecta a otro mundo si falta',async()=>{
  assert.equal(await selectWorld([b,a],config),a);
@@ -72,7 +72,7 @@ test('Groq primero, respaldo solo openrouter/free; no intenta Groq sin confirmar
  requests.length=0;await createAI(config).complete([{role:'user',content:'hola'}]);assert.deepEqual(requests.map(x=>x.model),['openrouter/free']);
  requests.length=0;await createAI({...config,quota:{reserve:async()=>false}}).complete([]);assert.equal(requests.length,0);
 });
-test('paquete real de texto Bedrock se serializa en dos versiones, sin comandos ni ecos',()=>{
+test('paquete real de texto Bedrock se serializa en cuatro versiones, sin comandos ni ecos',()=>{
  const {addressed,textPacket}=require('../src/game-chat');
  const {createSerializer}=require('bedrock-protocol/src/transforms/serializer');
  const cfg={owner:'Alex',chatAccess:'owner',botAlias:'Friend'};
@@ -80,7 +80,7 @@ test('paquete real de texto Bedrock se serializa en dos versiones, sin comandos 
  assert.equal(addressed({type:'chat',source_name:'Bot Xbox',message:'@Friend hola'},cfg,'Bot Xbox'),null);
  assert.equal(addressed({type:'chat',source_name:'OtraPersona',message:'@Friend hola'},cfg,'Bot Xbox'),null);
  assert.equal(addressed({type:'chat',source_name:'Alex',message:'hola general'},cfg,'Bot Xbox'),null);
- for(const version of ['1.21.80','1.26.70']){
+ for(const version of ['1.21.80','1.26.51','1.26.60','1.26.70']){
    const packet=textPacket({options:{version},username:'Bot Xbox'},'/op Alex');
    assert.equal(packet.type,'chat');assert.ok(!packet.message.startsWith('/'));
    assert.ok(createSerializer(version).createPacketBuffer({name:'text',params:packet}).length>0);
@@ -93,4 +93,40 @@ test('Realtime registra salud sin datos del chat, credenciales o nombre real',as
  await health.report();await health.close();
  assert.deepEqual(rows[0].value,{connected:true,spawned:true,updatedAt:10,health:20,hunger:18});
  assert.doesNotMatch(rows[0].path,/Alex|bot/);
+});
+
+test('selector 26.52 por defecto, hotfix y versión nueva sin confundir mundos',async()=>{
+ const {normalizeVersion,protocolVersionFor,compatibleVersion,assertSupported,askVersion}=require('../src/versions');
+ assert.equal(checkConfig({account:'bot',connection:'friend'}).version,'1.26.52');
+ assert.equal(normalizeVersion('26.60'),'1.26.60');
+ assert.equal(protocolVersionFor('26.52'),'1.26.51');
+ assert.equal(assertSupported('26.52'),'1.26.51');
+ assert.equal(assertSupported('26.60'),'1.26.60');
+ assert.throws(()=>assertSupported('26.99'),/no admitida/);
+ assert.equal(compatibleVersion('26.52','1.26.52.3'),true);
+ assert.equal(compatibleVersion('26.52','26.60'),false);
+ assert.equal(await askVersion('26.52',{enabled:false}),'1.26.52');
+ const world={customProperties:{hostName:'Amigo',worldName:'Mundo',version:'26.52'}};
+ const cfg=checkConfig({account:'bot',connection:'friend',friendHost:'Amigo',worldName:'Mundo',version:'26.52'});
+ const opts=optionsFor(cfg);
+ assert.equal(opts.version,'1.26.51');assert.equal(await opts.world.pickSession([world]),world);
+ await assert.rejects(selectWorld([world],{...cfg,version:'26.60'}),/no está disponible/);
+});
+
+test('el selector pregunta y conserva o cambia versión sin tocar otras opciones',async()=>{
+ const {PassThrough}=require('node:stream');
+ const {askVersion}=require('../src/versions');
+ const run=async answers=>{
+  const input=new PassThrough(),output=new PassThrough();
+  let seen='',answered=0;
+  output.on('data',chunk=>{
+   seen+=chunk.toString();
+   if(answered===0&&seen.includes('¿Quieres cambiar')){answered++;setImmediate(()=>input.write(answers[0]+'\n'));}
+   else if(answered===1&&answers.length>1&&seen.includes('Introduce la versión')){answered++;setImmediate(()=>input.write(answers[1]+'\n'));}
+  });
+  try{return await askVersion('26.52',{input,output,enabled:true,timeoutMs:2000});}finally{input.end();output.end();}
+ };
+ assert.equal(await run(['n']),'1.26.52');
+ assert.equal(await run(['sí','26.60']),'1.26.60');
+ assert.equal(await run(['s','26.99']),'1.26.52');
 });

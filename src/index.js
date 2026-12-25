@@ -4,14 +4,24 @@ const fs=require('node:fs');
 const path=require('node:path');
 const {loadConfig,root}=require('./config');
 const {setup}=require('./setup');
-const {readObject}=require('./local-store');
+const {readObject,atomicWrite}=require('./local-store');
+const {askVersion,assertSupported}=require('./versions');
 const {createAI}=require('./ai');
 const {attachChat}=require('./game-chat');
 const {initFirebase,createFirestoreMemory,createRealtimeQuota,attachRealtimeStatus}=require('./firebase-memory');
 const {BedrockBot}=require('./bot');
 async function main(){
- if(!fs.existsSync(path.join(root,'config.local.json')))await setup();
- const config=loadConfig();
+ const file=path.join(root,'config.local.json');
+ const firstRun=!fs.existsSync(file);
+ if(firstRun){
+  if(!process.stdin.isTTY)throw Error('Falta config.local.json. Copia config.example.json y configura tus datos en el panel privado antes de arrancar. En Termux, ejecuta npm run setup.');
+  await setup();
+ }
+ let config=loadConfig();
+ const chosen=firstRun?config.version:await askVersion(config.version);
+ const protocol=assertSupported(chosen);
+ if(chosen!==config.version){atomicWrite(file,{...readObject(file),version:chosen});config=loadConfig();}
+ console.log('Bedrock seleccionado: '+chosen+' | protocolo de biblioteca: '+protocol);
  const bot=new BedrockBot(config);
  const firebase=initFirebase(config);
  const health=attachRealtimeStatus(bot,firebase.realtime,config);
