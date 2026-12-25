@@ -64,8 +64,23 @@ jobs:
       - name: Actual Bedrock login and spawn via HTTP and WebRTC
         run: BDS_PATH="$RUNNER_TEMP/bds" MFP_LAB_LOOPBACK=1 node scripts/lab-bedrock.js
       - name: Repeat physical Bedrock login using automatic real interfaces (no test override)
-        run: BDS_PATH="$RUNNER_TEMP/bds" node scripts/lab-bedrock.js
+        run: |
+          mkdir -p "$RUNNER_TEMP/bds-auto"
+          unzip -q "$RUNNER_TEMP/bds.zip" -d "$RUNNER_TEMP/bds-auto"
+          chmod +x "$RUNNER_TEMP/bds-auto/bedrock_server"
+          addr=$(ip -4 route get 1.1.1.1 | sed -n 's/.* src \([^ ]*\).*/\1/p' | head -1)
+          test -n "$addr"
+          export BDS_LAB_HOST="$addr" BDS_LAB_PORT=25142
+          python3 - <<'PY'
+          import os,pathlib
+          base=pathlib.Path(os.environ['RUNNER_TEMP'])
+          p=base/'bds'/'server.properties'
+          cfg=p.read_text().replace('25132','25142').replace('25133','25143').replace('25134','25144').replace('127.0.0.1',os.environ['BDS_LAB_HOST'])
+          (base/'bds-auto'/'server.properties').write_text(cfg)
+          PY
+          BDS_PATH="$RUNNER_TEMP/bds-auto" node scripts/lab-bedrock.js
       - name: Official server log
         if: always()
         run: |
           if test -f "$RUNNER_TEMP/bds/mfp-physical-server.log"; then tail -60 "$RUNNER_TEMP/bds/mfp-physical-server.log"; fi
+          if test -f "$RUNNER_TEMP/bds-auto/mfp-physical-server.log"; then tail -60 "$RUNNER_TEMP/bds-auto/mfp-physical-server.log"; fi

@@ -9,7 +9,11 @@ const {BedrockBot}=require('../src/bot');
 const {setTimeout:sleep}=require('node:timers/promises');
 const cwd=path.resolve(process.env.BDS_PATH||'');
 if(!process.env.BDS_PATH||!fs.existsSync(path.join(cwd,'bedrock_server')))throw Error('BDS_PATH must point to official Bedrock Dedicated Server');
-const port=25132;
+const host=process.env.BDS_LAB_HOST||'127.0.0.1';
+const port=Number(process.env.BDS_LAB_PORT||25132);
+if(!Number.isInteger(port)||port<1024||port>65535)throw Error('Invalid lab port');
+if(host!=='127.0.0.1'&&!Object.values(require('node:os').networkInterfaces()).flat().some(x=>x?.address===host&&x.family==='IPv4'))throw Error('Laboratory must target a local interface only');
+const origin='http://'+host+':'+port;
 const server=spawn(path.join(cwd,'bedrock_server'),[],{cwd,env:{...process.env,LD_LIBRARY_PATH:cwd},stdio:['pipe','pipe','pipe']});
 server.stdin.on('error',()=>{});
 const log=fs.createWriteStream(path.join(cwd,'mfp-physical-server.log'));
@@ -23,11 +27,11 @@ const timeout=ms=>new Promise((_,reject)=>{const id=setTimeout(()=>reject(Error(
 (async()=>{
  try{
   await Promise.race([ready,timeout(25000)]);
-  const response=await fetch('http://127.0.0.1:'+port+'/v1/join',{signal:AbortSignal.timeout(5000)});
+  const response=await fetch(origin+'/v1/join',{signal:AbortSignal.timeout(5000)});
   console.log('BDS HTTP real:',response.status,(await response.text()).slice(0,200));
   let resolveToken;
   const tokenPromise=new Promise(r=>resolveToken=r);
-  const cfg=checkConfig({connection:'server',serverHost:'127.0.0.1',serverPort:port,version:'26.52',account:'NexusLab',owner:'NexusLab'});
+  const cfg=checkConfig({connection:'server',serverHost:host,serverPort:port,version:'26.52',account:'NexusLab',owner:'NexusLab'});
   bot=new BedrockBot(cfg,{authflow:{getMinecraftBedrockToken:()=>tokenPromise},logger:console});
   const events=[];
   bot.on('disconnected',r=>{events.push('disconnect:'+r);console.log('LAB desconexión',r);});
@@ -38,9 +42,9 @@ const timeout=ms=>new Promise((_,reject)=>{const id=setTimeout(()=>reject(Error(
   client.options.offline=true;
   client.prependOnceListener('session',()=>{client.accessToken=[];client.createClientChain(null,true);});
   const peer=client.connection.nethernet;
-  if(!peer.http||peer.http.url.hostname!=='127.0.0.1')throw Error('Ruta HTTP local incorrecta');
-  peer.http.onServerKey=(fingerprint,origin)=>{
-   if(origin!=='http://127.0.0.1:'+port)return false;
+  if(!peer.http||peer.http.url.hostname!==host)throw Error('Ruta HTTP local incorrecta');
+  peer.http.onServerKey=(fingerprint,actualOrigin)=>{
+   if(actualOrigin!==origin)return false;
    console.log('LAB clave operador de nuestro BDS local verificada:',/^sha256:[a-f0-9]{64}$/.test(fingerprint));return true;
   };
   // The cloud shell cannot enumerate network interfaces. Use only the real
@@ -72,7 +76,7 @@ const timeout=ms=>new Promise((_,reject)=>{const id=setTimeout(()=>reject(Error(
   await Promise.race([spawned,once(bot,'disconnected').then(([r])=>{throw Error('Desconexión '+r)}),timeout(65000)]);
   console.log('LAB SPAWN CONFIRMADO',JSON.stringify(bot.status()));
   await sleep(2000);
-  if(!/Player connected:.*NexusLab/i.test(serverLog))throw Error('BDS no registró la entrada física');
+  if(!/Player connected:.*NexusLab/i.test(serverLog)||!/Player Spawned:.*NexusLab/i.test(serverLog))throw Error('BDS no registró la entrada física');
   console.log('LAB ÉXITO: servidor y cliente confirman entrada física.');
  }catch(e){console.error('LAB FALLÓ:',e.message);process.exitCode=1;}
  finally{bot?.stop();try{server.stdin.write('stop\n')}catch{};await Promise.race([once(server,'exit').catch(()=>{}),sleep(5000)]);if(server.exitCode===null)server.kill('SIGTERM');log.end();}
