@@ -191,15 +191,18 @@ Ejecuta `npm run setup` en Termux, Windows o Linux. También se abre automática
 | Versión | `26.52` por defecto; puedes escribir `26.60` u otra admitida. |
 | Otros jugadores | `s` si pueden invocar al bot; `n` para limitar el chat IA a tu gamertag. |
 | Groq Free | Confirma `s` solo si tu cuenta usa el plan gratuito, sin facturación. Luego aparece una entrada oculta para la clave. |
-| ID de Firebase | Enter usa `minecraft-friend-player`; puedes usar tu propio proyecto. |
-| URL de RTDB | Automática para Minecraft Friend Player: `https://minecraft-friend-player-default-rtdb.firebaseio.com/`. Si eliges otro proyecto, se pide la URL de ese proyecto. |
-| Credenciales Firebase | `archivo`, `pegar`, `adc` o `conservar`. |
+| ID de Firebase | Automático: `minecraft-friend-player`. No se pregunta en la consola. |
+| URL de RTDB | Automática: `https://minecraft-friend-player-default-rtdb.firebaseio.com/`. |
+| Credenciales Firebase | Elige el JSON encontrado en Descargas o pégalo completo. No escribas ninguna ruta. |
 | Claves de IA | Pega las claves privadas en las preguntas de la terminal local. No se muestran al escribir. |
 | Reconexión | `s` solo si quieres reintentos limitados y configuraste anfitrión y mundo exactos. |
 
-- **Archivo:** indica dónde guardaste el JSON descargado de una cuenta de servicio de Firebase. En Termux, si el archivo está en Descargas puedes otorgar permiso con `termux-setup-storage` y copiarlo a una carpeta privada; en Windows indica su ruta (por ejemplo, `C:\Users\TU_USUARIO\Downloads\firebase-admin.json`). No hace falta editar el JSON. Para Android, abre otra sesión de Termux si el asistente está esperando: ejecuta `termux-setup-storage`, concede el permiso, usa `ls ~/storage/downloads/*.json` para localizar el nombre y copia el archivo con `cp ~/storage/downloads/NOMBRE.json ~/firebase-credentials.json` (sustituye NOMBRE.json). Introduce `~/firebase-credentials.json` en el asistente.
-- **Pegar:** introduce el JSON de servicio completo, compacto y en una sola línea; la entrada es oculta y se valida localmente antes de guardarse en `.data/firebase-credentials.json`. No uses el objeto de configuración de una app web de Firebase.
-- **ADC:** usa las credenciales predeterminadas de Google del entorno.
+1. Abre [Cuentas de servicio de Firebase](https://console.firebase.google.com/project/minecraft-friend-player/settings/serviceaccounts/adminsdk), elige **Generar nueva clave privada** y descarga el JSON en Descargas.
+2. En el asistente, elige **1** si necesitas otorgar permiso de almacenamiento a Termux. Acepta el permiso de Android. Si ya tienes el archivo descargado, el asistente lo detectará automáticamente y podrás elegirlo por número.
+3. Si prefieres copiar el contenido del archivo, elige **2**, pega el JSON completo (una o varias líneas) directamente en la consola y pulsa Enter. Se guardará automáticamente en `.data/firebase-credentials.json`, sin mostrar la clave, sin subirla a GitHub y sin escribir ninguna ruta.
+4. La opción **3** solo sirve si el entorno ya tiene credenciales de Google configuradas. Para usar otro proyecto, especifica su ID y URL en tu configuración privada; no se sustituirán los datos de un proyecto existente.
+
+En las claves de IA verás asteriscos al escribir o pegar. Pulsa Enter después de pegar. En Termux, mantén pulsada la pantalla y elige Pegar. El contenido real no se imprime.
 - **Conservar:** mantiene una configuración anterior.
 
 #### 🔐 Vincular la cuenta Microsoft del bot
@@ -261,7 +264,7 @@ Detén el bot antes de actualizar. Mantén `config.local.json` y `.data/` para c
 1. Crea un proyecto Firebase con plan **Spark**. No necesitas registrar una app web ni Android para el SDK de servidor.
 2. Crea **Cloud Firestore Standard** en modo de producción y **Realtime Database** en modo bloqueado. Conserva las reglas de cliente cerradas como en `firestore.rules` y `database.rules.json`.
 3. En tu entorno de confianza, utiliza credenciales predeterminadas de Google (ADC) o, si trabajas en Termux, una cuenta de servicio dedicada con permisos mínimos de Firestore (por ejemplo, Cloud Datastore User y permisos limitados de Realtime Database; evita Owner/Editor). Guarda su JSON fuera del repositorio, en una carpeta privada, no lo pegues en chats.
-4. Ejecuta `npm run setup`. El proyecto Minecraft Friend Player y su URL de Realtime Database ya vienen preconfigurados; si usas otro proyecto, indica sus datos. Introduce la ruta privada del JSON. O establece `GOOGLE_APPLICATION_CREDENTIALS` en tu terminal local. El SDK Admin funciona mediante IAM: no abras el acceso público en las reglas. No se necesita habilitar Analytics, Hosting, Storage ni facturación.
+4. Ejecuta `npm run setup`. El proyecto Minecraft Friend Player y su URL de Realtime Database ya vienen preconfigurados. El asistente detecta el JSON en Descargas o permite pegarlo de forma privada. O establece `GOOGLE_APPLICATION_CREDENTIALS` en tu terminal local. El SDK Admin funciona mediante IAM: no abras el acceso público en las reglas. No se necesita habilitar Analytics, Hosting, Storage ni facturación.
 
 El proyecto solo incluye configuración genérica y reglas, no tus credenciales. Firestore conserva la memoria por jugador y mundo. Realtime Database mantiene el estado de conexión y salud, un latido cada cinco minutos y las reservas atómicas del límite gratuito de IA. Si Firebase no puede leer la memoria o reservar cuota, el bot no ejecutará la consulta de IA sin ese control.
 

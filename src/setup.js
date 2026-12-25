@@ -1,6 +1,8 @@
 'use strict';
 const fs=require('node:fs');
 const path=require('node:path');
+const os=require('node:os');
+const {spawnSync}=require('node:child_process');
 const {Writable}=require('node:stream');
 const readline=require('node:readline/promises');
 const {root,checkConfig,DEFAULT_FIREBASE_PROJECT,defaultFirebaseUrl}=require('./config');
@@ -13,11 +15,102 @@ async function ask(label,old=''){
  finally{io.close();}
 }
 async function secret(label){
- // Escribe en la terminal local, sin mostrar los caracteres ni registrar claves.
- process.stdout.write(label+' (Enter para conservar/omitir): ');
+ // Readline admite pegar y editar; mostramos asteriscos sin imprimir la clave.
+ const prefix=label+' (escribe o pega; Enter para conservar/omitir): ';
+ process.stdout.write(prefix);
  const sink=new Writable({write(_chunk,_enc,done){done();}});
- const io=readline.createInterface({input:process.stdin,output:sink,terminal:true});
- try{return (await io.question('')).trim();}finally{io.close();process.stdout.write('\n');}
+ const io=readline.createInterface({input:process.stdin,output:sink,terminal:true,historySize:0});
+ const feedback=chunk=>{
+  if(String(chunk).includes('\n')||String(chunk).includes('\r'))return;
+  const count=io.line.length;
+  process.stdout.write('\r'+prefix+'*'.repeat(Math.min(count,32))+(count>32?' ('+count+' caracteres)':'')+'\x1b[K');
+ };
+ process.stdin.on('data',feedback);
+ try{return (await io.question('')).trim();}finally{
+  process.stdin.off('data',feedback);io.close();process.stdout.write('\n');
+ }
+}
+async function pasteFirebaseJson(label){
+ process.stdout.write(label+'\nPega el JSON completo, incluso si tiene varias líneas, y pulsa Enter. No se mostrará la clave.\n');
+ const sink=new Writable({write(_chunk,_enc,done){done();}});
+ const io=require('node:readline').createInterface({input:process.stdin,output:sink,terminal:true,historySize:0});
+ return new Promise((resolve,reject)=>{
+  let raw='',done=false;
+  const finish=(error,value)=>{
+   if(done)return;done=true;io.close();
+   process.stdout.write('\n');
+   if(error)reject(error);else resolve(value);
+  };
+  io.on('line',line=>{
+   if(line.trim().toLowerCase()==='cancelar')return finish(Error('Importación cancelada.'));
+   raw+=line+'\n';
+   if(raw.length>65536)return finish(Error('El JSON supera el tamaño esperado.'));
+   try{JSON.parse(raw);return finish(null,raw);}catch{}
+   if(raw.trim().endsWith('}'))return finish(Error('El JSON no es válido. Copia el contenido completo e inténtalo nuevamente.'));
+   process.stdout.write('Recibidos '+raw.length+' caracteres; continúa pegando o escribe cancelar.\n');
+  });
+  io.on('SIGINT',()=>finish(Error('Importación cancelada.')));
+  io.on('close',()=>finish(Error('Importación interrumpida.')));
+ });
+}
+function credentialCandidates(projectId,{home=os.homedir(),base=root,env=process.env}={}){
+ const dirs=[path.join(home,'storage','downloads'),path.join(home,'Downloads'),path.join(home,'Descargas'),base,path.join(base,'.data')];
+ if(env.OneDrive)dirs.push(path.join(env.OneDrive,'Downloads'));
+ const names=new Set(['firebase-credentials.json','firebase-admin.json','service-account.json']);
+ const exact=new RegExp('^'+projectId.replace(/[.*+?^$\{\}()|[\]\\]/g,'\\$&')+'-firebase-adminsdk-.*\\.json$','i');
+ const found=[],seen=new Set();
+ for(const dir of dirs){
+  let entries;try{entries=fs.readdirSync(dir,{withFileTypes:true});}catch{continue;}
+  for(const entry of entries){
+   if(!entry.isFile()||(!names.has(entry.name.toLowerCase())&&!exact.test(entry.name)))continue;
+   const file=path.join(dir,entry.name);
+   let real;try{real=fs.realpathSync(file);if(fs.statSync(real).size>65536)continue;}catch{continue;}
+   if(seen.has(real))continue;seen.add(real);
+   try{const credential=loadServiceAccount(real,base,projectId);found.push({file,credential,name:entry.name});}catch{}
+  }
+ }
+ return found;
+}
+async function firebaseSetup({previous,projectId,base=root,env=process.env,askInput=ask,secretInput=pasteFirebaseJson,logger=console,discover=credentialCandidates,grantStorage=()=>spawnSync('termux-setup-storage',[],{stdio:'inherit'}),android=process.platform==='android'||!!process.env.TERMUX_VERSION}){
+ const local='.data/firebase-credentials.json';
+ const current=previous.firebaseCredentialPath||local;
+ try{
+  const credential=loadServiceAccount(current,base,projectId);
+  logger.log('Firebase: credenciales privadas encontradas; se conservarán.');
+  return {path:local,credential};
+ }catch{}
+ if(env.GOOGLE_APPLICATION_CREDENTIALS){
+  const credential=loadServiceAccount(env.GOOGLE_APPLICATION_CREDENTIALS,base,projectId);
+  logger.log('Firebase: credenciales del entorno encontradas.');
+  return {path:local,credential};
+ }
+ logger.log('Firebase: descarga la clave JSON de una cuenta de servicio del proyecto '+projectId+' en Descargas. No tienes que escribir ninguna ruta.');
+ for(;;){
+  const files=discover(projectId,{base,env});
+  if(files.length){
+   logger.log('Archivos de Firebase encontrados:');
+   files.forEach((f,i)=>logger.log('  '+(i+1)+'. '+f.name.replace(/[\x00-\x1f\x7f]/g,'?')));
+   const choice=await askInput('Elige el número del archivo (Enter usa el primero)','1');
+   if(/^\d+$/.test(choice)&&files[Number(choice)-1])return {path:local,credential:files[Number(choice)-1].credential};
+   logger.log('Selecciona un número de la lista.');
+   continue;
+  }
+  logger.log('No se encontró un JSON válido del proyecto en Descargas.');
+  if(android)logger.log('  1. Dar permiso de almacenamiento a Termux y volver a buscar');
+  else logger.log('  1. Volver a buscar en Descargas');
+  logger.log('  2. Pegar el JSON completo (una o varias líneas, entrada oculta)\n  3. Usar credenciales de Google ya configuradas (ADC)\n  4. Salir y continuar después');
+  const option=await askInput('Elige una opción','1');
+  if(option==='1'){
+   if(android){const result=grantStorage();if(result?.error)logger.log('No se pudo abrir el permiso; ejecuta termux-setup-storage y acepta el acceso.');}
+   continue;
+  }
+  if(option==='2'){
+   try{return {path:local,credential:parseServiceAccount(await secretInput('Pega el JSON de la cuenta de servicio'),projectId)};}catch(error){logger.log(error.message);continue;}
+  }
+  if(option==='3')return {path:'',credential:null};
+  if(option==='4')throw Error('Firebase pendiente. Descarga el JSON y vuelve a iniciar el asistente. Tu clave Groq ya se conserva.');
+  logger.log('Opción no válida.');
+ }
 }
 function providerKeys(local,env=process.env){
  const key=value=>typeof value==='string'?value.trim():'';
@@ -99,27 +192,14 @@ async function setup(){
  const secrets=readObject(secretsFile);
  const provider=await configureProviders({config:previous,secrets,edit:true});
  const free=provider.free;
- const firebaseProjectId=await ask('ID del proyecto Firebase (Enter usa Minecraft Friend Player)',previous.firebaseProjectId||DEFAULT_FIREBASE_PROJECT);
- if(!firebaseProjectId)throw Error('Para habilitar memoria se necesita el ID del proyecto Firebase.');
- const previousUrl=previous.firebaseProjectId===firebaseProjectId?previous.firebaseDatabaseUrl:'';
- const firebaseDatabaseUrl=defaultFirebaseUrl(firebaseProjectId)?(previousUrl||defaultFirebaseUrl(firebaseProjectId)):await ask('URL de Realtime Database (https://...firebaseio.com o ...firebasedatabase.app)',previousUrl);
- console.log('Realtime Database configurada: '+firebaseDatabaseUrl);
- if(!firebaseDatabaseUrl)throw Error('Se necesita la URL de Realtime Database.');
- let firebaseCredentialPath=previous.firebaseCredentialPath||'',firebaseCredential=null;
- const mode=(await ask('Credenciales Firebase: archivo, pegar (JSON en una sola línea), adc o conservar',previous.firebaseCredentialPath?'conservar':'archivo')).toLowerCase();
- if(mode==='archivo'){
-  firebaseCredentialPath=await ask('Ruta del JSON de la cuenta de servicio',firebaseCredentialPath);
-  if(!firebaseCredentialPath)throw Error('Indica el archivo de cuenta de servicio o elige adc.');
-  loadServiceAccount(firebaseCredentialPath,root,firebaseProjectId);
- }else if(mode==='pegar'){
-  const raw=await secret('Pega el JSON compacto de Firebase Admin (una sola línea)');
-  if(!raw)throw Error('No se introdujo ningún JSON de cuenta de servicio.');
-  firebaseCredential=parseServiceAccount(raw,firebaseProjectId);
-  firebaseCredentialPath='.data/firebase-credentials.json';
- }else if(mode==='adc'){firebaseCredentialPath='';}
- else if(mode==='conservar'){
-  if(firebaseCredentialPath)loadServiceAccount(firebaseCredentialPath,root,firebaseProjectId);
- }else throw Error('Elige archivo, pegar, adc o conservar.');
+ // El proyecto público y su URL no son credenciales. Se conservan proyectos personalizados existentes.
+ if(JSON.stringify(provider.secrets)!==JSON.stringify(secrets))atomicWrite(secretsFile,provider.secrets);
+ const firebaseProjectId=previous.firebaseProjectId||DEFAULT_FIREBASE_PROJECT;
+ const firebaseDatabaseUrl=previous.firebaseDatabaseUrl||defaultFirebaseUrl(firebaseProjectId);
+ if(!firebaseDatabaseUrl)throw Error('El proyecto Firebase personalizado necesita su URL en config.local.json.');
+ console.log('Firebase configurado: '+firebaseProjectId+' (Firestore y Realtime Database).');
+ const firebase=await firebaseSetup({previous,projectId:firebaseProjectId});
+ const firebaseCredentialPath=firebase.path,firebaseCredential=firebase.credential;
  const autoReconnect=(await ask('¿Reintentar conexión tras una caída temporal? (s/n)',previous.autoReconnect?'s':'n')).toLowerCase()==='s';
  const config={account,connection,friendHost,worldName,version,lanHost,lanPort,lanTransport,serverHost,serverPort,worldSeed,autoReconnect,owner,botAlias,chatAccess:everyone?'mentions':'owner',firebaseProjectId,firebaseCredentialPath,firebaseDatabaseUrl,groqFreePlanConfirmed:free};
  const validated=checkConfig(config);assertSupported(validated.version);config.version=validated.version;if(firebaseCredential)atomicWrite(path.join(root,firebaseCredentialPath),firebaseCredential);atomicWrite(configFile,config);atomicWrite(secretsFile,provider.secrets);
@@ -127,4 +207,4 @@ async function setup(){
  return config;
 }
 if(require.main===module)setup().catch(e=>{console.error('Configuración cancelada: '+e.message);process.exitCode=1;});
-module.exports={setup,providerKeys,configureProviders,ensureStartupProviders,normalizeConnection,chooseConnection};
+module.exports={setup,providerKeys,configureProviders,ensureStartupProviders,normalizeConnection,chooseConnection,secret,pasteFirebaseJson,credentialCandidates,firebaseSetup};
