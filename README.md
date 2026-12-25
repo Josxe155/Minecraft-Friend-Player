@@ -178,14 +178,14 @@ Ejecuta `npm run setup` en Termux, Windows o Linux. También se abre automática
 
 | Pregunta | Qué responder |
 |---|---|
-| Tipo de conexión | `friend` para entrar al mundo de un amigo por Xbox, `lan` para un mundo visible en red local, `server` para un servidor Bedrock existente compatible con RakNet. |
+| Tipo de conexión | Escribe `1` Friend (multijugador Xbox), `2` Server (servidor Bedrock compatible) o `3` LAN (mismo dispositivo o red). |
 | Servidor | Solo en modo server, indica dominio o IP y puerto UDP; por defecto 19132. No proporciona acceso a servidores sin tu autorización. |
 | Semilla | Opcional para tu propio mundo LAN o de amigo; se guarda en config.local.json y no se envía al servidor ni a servicios de IA. |
 | IP LAN | La IP privada del dispositivo anfitrión; si Minecraft y Termux están en el mismo teléfono, prueba `127.0.0.1`. Si no responde, prueba la IP Wi-Fi privada del anfitrión. |
 | Transporte LAN | `nethernet` para Bedrock actual (descubrimiento UDP 7551 automático); `raknet` solo para mundos antiguos, con puerto 19132 si corresponde. |
-| Alias de cuenta del bot | Un identificador local, ej. `cuenta-bot`. No es la contraseña ni necesariamente el gamertag. |
+| Cuenta del bot | El alias interno se configura automáticamente. La cuenta real se vincula con Microsoft después. |
 | Tu gamertag | El nombre exacto que aparece en Minecraft (cuenta del propietario). |
-| Nombre para invocarlo | Ej. `Friend`, para escribir `@Friend hola`. |
+| Nombre para invocarlo | Siempre Nexus: escribe `@Nexus hola`. No necesitas configurarlo. |
 | Anfitrión | Gamertag del amigo cuyo mundo se abrirá. Puede ser el tuyo. |
 | Mundo | Nombre exacto; si lo dejas vacío podrás elegir en terminal entre los mundos disponibles. En hosting usa nombre exacto. |
 | Versión | `26.52` por defecto; puedes escribir `26.60` u otra admitida. |
@@ -216,7 +216,7 @@ Las claves de Firebase y de IA se guardan en archivos locales ignorados por Git.
 1. Para mundos de amigos o LAN, abre el mundo y habilita multijugador. Para un servidor, confirma que admite clientes automatizados y configura su dirección y puerto en el asistente. Añade como amigo a la cuenta Microsoft/Xbox independiente que usará el bot.
 2. Ejecuta `npm start`. La consola puede mostrar un enlace y un código de dispositivo para autorizar la cuenta del bot con Microsoft. Úsalos directamente en el sitio oficial indicado; nunca envíes el código a otra persona.
 3. Si no has fijado un mundo exacto, selecciona el tuyo de la lista cuando aparezca. Espera el mensaje `Bot presente en el mundo multijugador`. Confirma que aparece como jugador en Minecraft.
-4. Escribe `@Friend hola`, adaptándolo al alias que configuraste. Si Firebase y la IA están correctamente configurados, el bot intentará responder. En terminal interactiva, escribe `estado` para consultar su estado o `salir` para desconectarlo.
+4. Escribe `@Nexus hola`. Si Firebase y la IA están correctamente configurados, el bot intentará responder. En terminal interactiva, escribe `estado` para consultar su estado o `salir` para desconectarlo.
 
 ### Conexión LAN en Android
 
@@ -267,10 +267,10 @@ El proyecto solo incluye configuración genérica y reglas, no tus credenciales.
 
 ## 🎮 Consultas del estado del bot
 
-Escribe `@Friend estado`, `@Friend salud`, `@Friend hambre`, `@Friend ubicación`, `@Friend inventario`, `@Friend hora` o `@Friend ayuda` (sustituye Friend por tu alias). También funcionan en la consola local sin el prefijo. Las consultas están limitadas según los permisos de chat y no requieren Groq/OpenRouter. Si el juego todavía no ha enviado un dato, el bot lo indica; no inventa valores. La observación de inventario no implica recoger ni transferir objetos.
+Escribe `@Nexus estado`, `@Nexus salud`, `@Nexus hambre`, `@Nexus ubicación`, `@Nexus inventario`, `@Nexus hora` o `@Nexus ayuda`. También funcionan en la consola local sin el prefijo. Las consultas están limitadas según los permisos de chat y no requieren Groq/OpenRouter. Si el juego todavía no ha enviado un dato, el bot lo indica; no inventa valores. La observación de inventario no implica recoger ni transferir objetos.
 
 ## 💬 Chat y memoria en Firebase
-Escribe `@Friend hola` (o el nombre que hayas elegido). Por defecto responde solo a tu gamertag y puedes habilitar otros interlocutores desde el asistente de configuración. Ignora mensajes generales y los propios para impedir bucles, y aplica límites locales para no saturar el chat. Solo envía los mensajes dirigidos al bot a los servicios de IA.
+Escribe `@Nexus hola`. Por defecto responde solo a tu gamertag y puedes habilitar otros interlocutores desde el asistente de configuración. Ignora mensajes generales y los propios para impedir bucles, y aplica límites locales para no saturar el chat. Solo envía los mensajes dirigidos al bot a los servicios de IA.
 
 | Proveedor | Modelo | Función |
 |---|---|---|

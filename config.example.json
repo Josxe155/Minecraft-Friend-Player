@@ -1,5 +1,5 @@
 {
-  "account": "cuenta-bot",
+  "account": "nexus-bot",
   "connection": "friend",
   "friendHost": "",
   "worldName": "",
@@ -12,7 +12,7 @@
   "worldSeed": "",
   "autoReconnect": false,
   "owner": "",
-  "botAlias": "Friend",
+  "botAlias": "Nexus",
   "chatAccess": "owner",
   "groqFreePlanConfirmed": false,
   "firebaseProjectId": "minecraft-friend-player",

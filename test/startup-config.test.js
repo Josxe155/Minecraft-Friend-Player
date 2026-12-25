@@ -48,3 +48,16 @@ test('setup pide las claves y conserva las existentes si se deja vacío',async()
  const result=await configureProviders({config:{groqFreePlanConfirmed:true},secrets:{groq:'primera',openrouter:'segunda'},env:{},interactive:true,edit:true,askInput:async()=>'s',secretInput:async()=>{prompts++;return '';},logger});
  assert.equal(prompts,2);assert.deepEqual(result.keys,{groq:'primera',openrouter:'segunda'});
 });
+
+test('configuración nueva utiliza cuenta interna sin preguntar y nombre Nexus fijo',()=>{
+ assert.equal(checkConfig({connection:'friend'}).account,'nexus-bot');
+ assert.equal(checkConfig({...base,botAlias:'Otro'}).botAlias,'Nexus');
+ assert.equal(checkConfig({...base,account:'sesion-anterior'}).account,'sesion-anterior');
+});
+test('menú de conexión acepta números y nombres, vuelve a preguntar ante error',async()=>{
+ const {normalizeConnection,chooseConnection}=require('../src/setup');
+ for(const [input,expected] of [['1','friend'],['multijugador','friend'],['2','server'],['servidor Bedrock','server'],['3','lan'],['LAN','lan']])assert.equal(normalizeConnection(input),expected);
+ const values=['4','2'];const messages=[];
+ assert.equal(await chooseConnection('lan',async(_question,old)=>{assert.equal(old,'3');return values.shift();},{log:text=>messages.push(text)}),'server');
+ assert.match(messages[0],/Friend.*multijugador/);assert.match(messages[1],/no válida/);
+});

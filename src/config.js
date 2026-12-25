@@ -11,13 +11,13 @@ function checkConfig(value){
  if(!value||typeof value!=='object'||Array.isArray(value))throw Error('La configuración debe ser un objeto JSON.');
  const clean=(key,max=100)=>{const v=value[key];if(v==null)return '';if(typeof v!=='string'||v.length>max||/[\x00-\x1f\x7f]/.test(v))throw Error('Configuración inválida: '+key);return v.trim();};
  const connection=clean('connection');if(!['friend','lan','server'].includes(connection))throw Error('connection debe ser friend, lan o server.');
- const account=clean('account');if(!account)throw Error('Indica un alias local para la cuenta del bot.');
+ const account=clean('account')||'nexus-bot';
  const friendHost=clean('friendHost'),worldName=clean('worldName'),version=normalizeVersion(clean('version'))||DEFAULT_VERSION,lanHost=clean('lanHost');
  const serverHost=clean('serverHost',253),serverPort=value.serverPort??19132;
  if(!Number.isInteger(serverPort)||serverPort<1||serverPort>65535)throw Error('Puerto del servidor inválido.');
  if(connection==='server'&&(!serverHost||(!isIP(serverHost)&&!(/^(?=.{1,253}$)[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/i.test(serverHost)&&!serverHost.includes('..')))))throw Error('Indica el dominio o IP del servidor, sin URL ni contraseña.');
  const worldSeed=clean('worldSeed',25);if(worldSeed){try{if(!/^-?\d{1,19}$/.test(worldSeed)||BigInt(worldSeed)<-(1n<<63n)||BigInt(worldSeed)>=(1n<<63n))throw Error();}catch{throw Error('Semilla no válida: usa el número de 64 bits de tu mundo.');}}
- const owner=clean('owner'),botAlias=clean('botAlias')||'Friend';
+ const owner=clean('owner'),botAlias='Nexus';
  const firebaseProjectId=clean('firebaseProjectId')||DEFAULT_FIREBASE_PROJECT,firebaseCredentialPath=clean('firebaseCredentialPath',500),firebaseDatabaseUrl=clean('firebaseDatabaseUrl',300)||defaultFirebaseUrl(firebaseProjectId);
  if(firebaseDatabaseUrl){let url;try{url=new URL(firebaseDatabaseUrl);}catch{throw Error('URL de Realtime Database no válida.');}
   if(url.protocol!=='https:'||url.username||url.password||url.port||url.search||url.hash||url.pathname!=='/'||!/(?:\.firebaseio\.com|\.firebasedatabase\.app)$/.test(url.hostname))throw Error('Usa la URL HTTPS oficial de Realtime Database.');
