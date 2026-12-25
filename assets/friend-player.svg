@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240" viewBox="0 0 240 240" role="img" aria-label="Friend Player: cubo verde de estilo pixel">
+  <rect width="240" height="240" rx="44" fill="#10251e"/>
+  <path d="M36 79l84-43 84 43-84 43z" fill="#8bd060"/>
+  <path d="M36 79l84 43v83l-84-43z" fill="#438846"/>
+  <path d="M120 122l84-43v83l-84 43z" fill="#2a6540"/>
+  <path d="M51 87l69 35 69-35v23l-69 35-69-35z" fill="#65ad50"/>
+  <path d="M62 128l22 11v19l-22-11zm35 18l13 7v19l-13-7z" fill="#132c26"/>
+  <path d="M149 144l13-7v19l-13 7zm23-12l18-9v19l-18 9z" fill="#132c26"/>
+  <path d="M81 171l29 14v8l-29-14zm49 14l30-15v8l-30 15z" fill="#b2e888"/>
+  <path d="M120 48l11 15 18 4-12 12 2 18-19-8-19 8 2-18-12-12 18-4z" fill="#f2d36f"/>
+</svg>

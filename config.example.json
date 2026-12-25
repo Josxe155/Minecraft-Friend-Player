@@ -1,0 +1,17 @@
+{
+  "account": "cuenta-bot",
+  "connection": "friend",
+  "friendHost": "",
+  "worldName": "",
+  "version": "",
+  "lanHost": "",
+  "lanPort": 19132,
+  "autoReconnect": false,
+  "owner": "",
+  "botAlias": "Friend",
+  "chatAccess": "owner",
+  "groqFreePlanConfirmed": false,
+  "firebaseProjectId": "",
+  "firebaseCredentialPath": "",
+  "firebaseDatabaseUrl": ""
+}

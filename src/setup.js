@@ -1,0 +1,58 @@
+'use strict';
+const fs=require('node:fs');
+const path=require('node:path');
+const {Writable}=require('node:stream');
+const readline=require('node:readline/promises');
+const {root,checkConfig}=require('./config');
+const {readObject,atomicWrite}=require('./local-store');
+async function ask(label,old=''){
+ const io=readline.createInterface({input:process.stdin,output:process.stdout});
+ try{const raw=(await io.question(label+(old?' ['+old+']':'')+': ')).trim();return raw||old;}
+ finally{io.close();}
+}
+async function secret(label){
+ // Escribe en la terminal local, sin mostrar los caracteres ni registrar claves.
+ process.stdout.write(label+' (Enter para conservar/omitir): ');
+ const sink=new Writable({write(_chunk,_enc,done){done();}});
+ const io=readline.createInterface({input:process.stdin,output:sink,terminal:true});
+ try{return (await io.question('')).trim();}finally{io.close();process.stdout.write('\n');}
+}
+async function setup(){
+ if(!process.stdin.isTTY)throw Error('Ejecuta npm run setup en una terminal interactiva.');
+ const configFile=path.join(root,'config.local.json'),secretsFile=path.join(root,'.data','secrets.json');
+ const previous=readObject(configFile);
+ console.log('\nMINECRAFT FRIEND PLAYER — configuración local\n');
+ console.log('La cuenta de Microsoft se vincula mediante el flujo oficial, nunca con contraseña aquí.');
+ const connection=(await ask('Tipo de conexión: friend (Xbox) o lan',previous.connection||'friend')).toLowerCase();
+ const account=await ask('Alias local de la cuenta del bot (no es tu contraseña)',previous.account||'cuenta-bot');
+ const owner=await ask('Tu gamertag exacto de Minecraft',previous.owner||'');
+ if(!owner)throw Error('Se necesita tu gamertag para seleccionar quién puede hablar con el bot.');
+ const botAlias=await ask('Nombre para invocar al bot en el chat',previous.botAlias||'Friend');
+ let friendHost='',worldName='',lanHost='',lanPort=19132;
+ if(connection==='friend'){
+  friendHost=await ask('Gamertag del anfitrión (Enter usa el tuyo)',previous.friendHost||owner);
+  worldName=await ask('Nombre exacto del mundo (vacío: elegir lista al conectar)',previous.worldName||'');
+ }else if(connection==='lan'){
+  lanHost=await ask('IP local del anfitrión',previous.lanHost||'');
+  lanPort=Number(await ask('Puerto LAN',String(previous.lanPort||19132)));
+ }
+ const version=await ask('Versión exacta de Bedrock (recomendado; Enter usa predeterminada)',previous.version||'');
+ const everyone=(await ask('¿Permitir que otros jugadores lo invoquen por su nombre? (s/n)',previous.chatAccess==='mentions'?'s':'n')).toLowerCase()==='s';
+ console.log('Los mensajes dirigidos al bot pueden enviarse a Groq/OpenRouter y guardar el contexto en tu Firestore privado. No se guarda el chat general. Usa tu cuenta del plan gratuito; no introduzcas claves de cuentas de pago.');
+ const free=(await ask('¿Confirmas que tu cuenta de Groq usa el plan Free, sin facturación? (s/n)',previous.groqFreePlanConfirmed?'s':'n')).toLowerCase()==='s';
+ const firebaseProjectId=await ask('ID del proyecto Firebase (no la API key)',previous.firebaseProjectId||'');
+ if(!firebaseProjectId)throw Error('Para habilitar memoria se necesita el ID del proyecto Firebase.');
+ const firebaseDatabaseUrl=await ask('URL de Realtime Database (https://...firebaseio.com o ...firebasedatabase.app)',previous.firebaseDatabaseUrl||'');
+ if(!firebaseDatabaseUrl)throw Error('Se necesita la URL de Realtime Database.');
+ const firebaseCredentialPath=await ask('Ruta local del JSON de cuenta de servicio Firebase (Enter usa las credenciales predeterminadas)',previous.firebaseCredentialPath||'');
+ const secrets=readObject(secretsFile);
+ const groq=free?await secret('Clave gratuita de Groq'):'';const router=await secret('Clave de OpenRouter');
+ if(groq)secrets.groq=groq;if(router)secrets.openrouter=router;
+ const autoReconnect=(await ask('¿Reintentar conexión tras una caída temporal? (s/n)',previous.autoReconnect?'s':'n')).toLowerCase()==='s';
+ const config={account,connection,friendHost,worldName,version,lanHost,lanPort,autoReconnect,owner,botAlias,chatAccess:everyone?'mentions':'owner',firebaseProjectId,firebaseCredentialPath,firebaseDatabaseUrl,groqFreePlanConfirmed:free};
+ checkConfig(config);atomicWrite(configFile,config);atomicWrite(secretsFile,secrets);
+ console.log('Configuración guardada de forma local. Ejecuta npm start para iniciar el bot.');
+ return config;
+}
+if(require.main===module)setup().catch(e=>{console.error('Configuración cancelada: '+e.message);process.exitCode=1;});
+module.exports={setup};
