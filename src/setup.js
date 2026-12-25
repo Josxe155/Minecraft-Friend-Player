@@ -3,7 +3,7 @@ const fs=require('node:fs');
 const path=require('node:path');
 const {Writable}=require('node:stream');
 const readline=require('node:readline/promises');
-const {root,checkConfig}=require('./config');
+const {root,checkConfig,DEFAULT_FIREBASE_PROJECT,defaultFirebaseUrl}=require('./config');
 const {DEFAULT_VERSION,assertSupported}=require('./versions');
 const {readObject,atomicWrite}=require('./local-store');
 const {parseServiceAccount,loadServiceAccount}=require('./credentials');
@@ -18,6 +18,37 @@ async function secret(label){
  const sink=new Writable({write(_chunk,_enc,done){done();}});
  const io=readline.createInterface({input:process.stdin,output:sink,terminal:true});
  try{return (await io.question('')).trim();}finally{io.close();process.stdout.write('\n');}
+}
+function providerKeys(local,env=process.env){
+ const key=value=>typeof value==='string'?value.trim():'';
+ return {groq:key(env.GROQ_API_KEY)||key(local.groq),openrouter:key(env.OPENROUTER_API_KEY)||key(local.openrouter)};
+}
+async function configureProviders({config,secrets,env=process.env,askInput=ask,secretInput=secret,interactive=process.stdin.isTTY,edit=false,logger=console}){
+ const next={...secrets};let free=config.groqFreePlanConfirmed===true;
+ if(!interactive)return {keys:providerKeys(next,env),secrets:next,free};
+ const keys=providerKeys(next,env);
+ // En el arranque normal no se repite el asistente: solo se piden datos de Groq que falten.
+ if(edit||!keys.groq||!free){
+  free=/^(s|si|sí)$/i.test(await askInput('¿Tu cuenta Groq usa el plan Free, sin facturación? (s/n)',free?'s':'n'));
+  if(free&&!env.GROQ_API_KEY&&(edit||!keys.groq)){
+   const raw=(await secretInput('Clave API de Groq (gsk_...)')).trim();
+   if(raw){if(/\s/.test(raw)||raw.length>512)throw Error('La clave Groq tiene un formato inválido.');next.groq=raw;}
+  }
+ }
+ if(edit&&!env.OPENROUTER_API_KEY){
+  const raw=(await secretInput('Clave API gratuita de OpenRouter (opcional)')).trim();
+  if(raw){if(/\s/.test(raw)||raw.length>512)throw Error('La clave OpenRouter tiene un formato inválido.');next.openrouter=raw;}
+ }
+ const finalKeys=providerKeys(next,env);
+ if(free&&!finalKeys.groq)logger.log('No se introdujo clave Groq. Se solicitará nuevamente en el próximo inicio interactivo.');
+ return {keys:finalKeys,secrets:next,free};
+}
+async function ensureStartupProviders(config,{configFile=path.join(root,'config.local.json'),secretsFile=path.join(root,'.data','secrets.json'),...options}={}){
+ const current=readObject(secretsFile);
+ const result=await configureProviders({config,secrets:current,...options});
+ if(JSON.stringify(result.secrets)!==JSON.stringify(current))atomicWrite(secretsFile,result.secrets);
+ if(result.free!==config.groqFreePlanConfirmed)atomicWrite(configFile,{...readObject(configFile),groqFreePlanConfirmed:result.free});
+ return result;
 }
 async function setup(){
  if(!process.stdin.isTTY)throw Error('Ejecuta npm run setup en una terminal interactiva.');
@@ -46,10 +77,14 @@ async function setup(){
  const worldSeed=connection==='server'?'':await ask('Semilla de tu propio mundo (opcional; no se comparte)',previous.worldSeed||'');
  const everyone=(await ask('¿Permitir que otros jugadores lo invoquen por su nombre? (s/n)',previous.chatAccess==='mentions'?'s':'n')).toLowerCase()==='s';
  console.log('Los mensajes dirigidos al bot pueden enviarse a Groq/OpenRouter y guardar el contexto en tu Firestore privado. No se guarda el chat general. Usa tu cuenta del plan gratuito; no introduzcas claves de cuentas de pago.');
- const free=(await ask('¿Confirmas que tu cuenta de Groq usa el plan Free, sin facturación? (s/n)',previous.groqFreePlanConfirmed?'s':'n')).toLowerCase()==='s';
- const firebaseProjectId=await ask('ID del proyecto Firebase (no la API key)',previous.firebaseProjectId||'');
+ const secrets=readObject(secretsFile);
+ const provider=await configureProviders({config:previous,secrets,edit:true});
+ const free=provider.free;
+ const firebaseProjectId=await ask('ID del proyecto Firebase (Enter usa Minecraft Friend Player)',previous.firebaseProjectId||DEFAULT_FIREBASE_PROJECT);
  if(!firebaseProjectId)throw Error('Para habilitar memoria se necesita el ID del proyecto Firebase.');
- const firebaseDatabaseUrl=await ask('URL de Realtime Database (https://...firebaseio.com o ...firebasedatabase.app)',previous.firebaseDatabaseUrl||'');
+ const previousUrl=previous.firebaseProjectId===firebaseProjectId?previous.firebaseDatabaseUrl:'';
+ const firebaseDatabaseUrl=defaultFirebaseUrl(firebaseProjectId)?(previousUrl||defaultFirebaseUrl(firebaseProjectId)):await ask('URL de Realtime Database (https://...firebaseio.com o ...firebasedatabase.app)',previousUrl);
+ console.log('Realtime Database configurada: '+firebaseDatabaseUrl);
  if(!firebaseDatabaseUrl)throw Error('Se necesita la URL de Realtime Database.');
  let firebaseCredentialPath=previous.firebaseCredentialPath||'',firebaseCredential=null;
  const mode=(await ask('Credenciales Firebase: archivo, pegar (JSON en una sola línea), adc o conservar',previous.firebaseCredentialPath?'conservar':'archivo')).toLowerCase();
@@ -66,14 +101,11 @@ async function setup(){
  else if(mode==='conservar'){
   if(firebaseCredentialPath)loadServiceAccount(firebaseCredentialPath,root,firebaseProjectId);
  }else throw Error('Elige archivo, pegar, adc o conservar.');
- const secrets=readObject(secretsFile);
- const groq=free?await secret('Clave gratuita de Groq'):'';const router=await secret('Clave de OpenRouter');
- if(groq)secrets.groq=groq;if(router)secrets.openrouter=router;
  const autoReconnect=(await ask('¿Reintentar conexión tras una caída temporal? (s/n)',previous.autoReconnect?'s':'n')).toLowerCase()==='s';
  const config={account,connection,friendHost,worldName,version,lanHost,lanPort,lanTransport,serverHost,serverPort,worldSeed,autoReconnect,owner,botAlias,chatAccess:everyone?'mentions':'owner',firebaseProjectId,firebaseCredentialPath,firebaseDatabaseUrl,groqFreePlanConfirmed:free};
- const validated=checkConfig(config);assertSupported(validated.version);config.version=validated.version;if(firebaseCredential)atomicWrite(path.join(root,firebaseCredentialPath),firebaseCredential);atomicWrite(configFile,config);atomicWrite(secretsFile,secrets);
+ const validated=checkConfig(config);assertSupported(validated.version);config.version=validated.version;if(firebaseCredential)atomicWrite(path.join(root,firebaseCredentialPath),firebaseCredential);atomicWrite(configFile,config);atomicWrite(secretsFile,provider.secrets);
  console.log('Configuración guardada de forma local. Ejecuta npm start para iniciar el bot.');
  return config;
 }
 if(require.main===module)setup().catch(e=>{console.error('Configuración cancelada: '+e.message);process.exitCode=1;});
-module.exports={setup};
+module.exports={setup,providerKeys,configureProviders,ensureStartupProviders};

@@ -3,7 +3,7 @@ const readline=require('node:readline');
 const fs=require('node:fs');
 const path=require('node:path');
 const {loadConfig,root}=require('./config');
-const {setup}=require('./setup');
+const {setup,ensureStartupProviders,providerKeys}=require('./setup');
 const {readObject,atomicWrite}=require('./local-store');
 const {askVersion,assertSupported}=require('./versions');
 const {createAI}=require('./ai');
@@ -23,14 +23,16 @@ async function main(){
   await setup();
  }
  let config=loadConfig();
+ // Usuarios que ya configuraron Minecraft pueden agregar Groq sin repetir Firebase ni el mundo.
+ const providers=firstRun?{keys:providerKeys(readObject(path.join(root,'.data','secrets.json')))}:await ensureStartupProviders(config);
+ if(!firstRun)config=loadConfig();
  const chosen=firstRun?config.version:await askVersion(config.version);
  const protocol=assertSupported(chosen);
  if(chosen!==config.version){atomicWrite(file,{...readObject(file),version:chosen});config=loadConfig();}
  console.log('Bedrock seleccionado: '+chosen+' | esquema de biblioteca: '+protocol);
  fs.mkdirSync(config.profilesFolder,{recursive:true,mode:0o700});
  const bot=new BedrockBot(config);
- const local=readObject(path.join(root,'.data','secrets.json'));
- const keys={groq:process.env.GROQ_API_KEY||local.groq,openrouter:process.env.OPENROUTER_API_KEY||local.openrouter};
+ const keys=providers.keys;
  const firebase=initFirebase(config);
  const health=attachRealtimeStatus(bot,firebase.realtime,config);
  let ai=null,memory=null;

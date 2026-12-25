@@ -174,7 +174,7 @@ Establece `firebaseCredentialPath` en `.data/firebase-credentials.json` dentro d
 
 ### Preguntas del asistente local
 
-Ejecuta `npm run setup` en Termux, Windows o Linux. También se abre automáticamente con `npm start` si todavía no existe `config.local.json` y la terminal es interactiva.
+Ejecuta `npm run setup` en Termux, Windows o Linux. También se abre automáticamente con `npm start` si todavía no existe `config.local.json` y la terminal es interactiva. Si el bot ya está configurado pero falta Groq, lo pedirá al iniciar sin repetir Firebase ni los datos del mundo. La clave se guarda localmente en `.data/secrets.json`, sin mostrarla al escribir. Para hosting sin consola interactiva, usa variables privadas de entorno.
 
 | Pregunta | Qué responder |
 |---|---|
@@ -190,9 +190,9 @@ Ejecuta `npm run setup` en Termux, Windows o Linux. También se abre automática
 | Mundo | Nombre exacto; si lo dejas vacío podrás elegir en terminal entre los mundos disponibles. En hosting usa nombre exacto. |
 | Versión | `26.52` por defecto; puedes escribir `26.60` u otra admitida. |
 | Otros jugadores | `s` si pueden invocar al bot; `n` para limitar el chat IA a tu gamertag. |
-| Groq Free | Confirma `s` solo si tu cuenta usa el plan gratuito, sin facturación. |
-| ID de Firebase | ID del proyecto, no el nombre visible ni la clave API. |
-| URL de RTDB | URL HTTPS exacta que muestra Realtime Database en la consola de Firebase. |
+| Groq Free | Confirma `s` solo si tu cuenta usa el plan gratuito, sin facturación. Luego aparece una entrada oculta para la clave. |
+| ID de Firebase | Enter usa `minecraft-friend-player`; puedes usar tu propio proyecto. |
+| URL de RTDB | Automática para Minecraft Friend Player: `https://minecraft-friend-player-default-rtdb.firebaseio.com/`. Si eliges otro proyecto, se pide la URL de ese proyecto. |
 | Credenciales Firebase | `archivo`, `pegar`, `adc` o `conservar`. |
 | Claves de IA | Pega las claves privadas en las preguntas de la terminal local. No se muestran al escribir. |
 | Reconexión | `s` solo si quieres reintentos limitados y configuraste anfitrión y mundo exactos. |
@@ -261,7 +261,7 @@ Detén el bot antes de actualizar. Mantén `config.local.json` y `.data/` para c
 1. Crea un proyecto Firebase con plan **Spark**. No necesitas registrar una app web ni Android para el SDK de servidor.
 2. Crea **Cloud Firestore Standard** en modo de producción y **Realtime Database** en modo bloqueado. Conserva las reglas de cliente cerradas como en `firestore.rules` y `database.rules.json`.
 3. En tu entorno de confianza, utiliza credenciales predeterminadas de Google (ADC) o, si trabajas en Termux, una cuenta de servicio dedicada con permisos mínimos de Firestore (por ejemplo, Cloud Datastore User y permisos limitados de Realtime Database; evita Owner/Editor). Guarda su JSON fuera del repositorio, en una carpeta privada, no lo pegues en chats.
-4. Ejecuta `npm run setup` e indica el ID del proyecto, la URL de Realtime Database y la ruta privada del JSON. O establece `GOOGLE_APPLICATION_CREDENTIALS` en tu terminal local. El SDK Admin funciona mediante IAM: no abras el acceso público en las reglas. No se necesita habilitar Analytics, Hosting, Storage ni facturación.
+4. Ejecuta `npm run setup`. El proyecto Minecraft Friend Player y su URL de Realtime Database ya vienen preconfigurados; si usas otro proyecto, indica sus datos. Introduce la ruta privada del JSON. O establece `GOOGLE_APPLICATION_CREDENTIALS` en tu terminal local. El SDK Admin funciona mediante IAM: no abras el acceso público en las reglas. No se necesita habilitar Analytics, Hosting, Storage ni facturación.
 
 El proyecto solo incluye configuración genérica y reglas, no tus credenciales. Firestore conserva la memoria por jugador y mundo. Realtime Database mantiene el estado de conexión y salud, un latido cada cinco minutos y las reservas atómicas del límite gratuito de IA. Si Firebase no puede leer la memoria o reservar cuota, el bot no ejecutará la consulta de IA sin ese control.
 

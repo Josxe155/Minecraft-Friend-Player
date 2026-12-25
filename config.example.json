@@ -15,7 +15,7 @@
   "botAlias": "Friend",
   "chatAccess": "owner",
   "groqFreePlanConfirmed": false,
-  "firebaseProjectId": "",
+  "firebaseProjectId": "minecraft-friend-player",
   "firebaseCredentialPath": "",
-  "firebaseDatabaseUrl": ""
+  "firebaseDatabaseUrl": "https://minecraft-friend-player-default-rtdb.firebaseio.com/"
 }

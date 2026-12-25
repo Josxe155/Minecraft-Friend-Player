@@ -4,6 +4,9 @@ const path=require('node:path');
 const {isIPv4,isIP}=require('node:net');
 const root=path.resolve(__dirname,'..');
 const {normalizeVersion,DEFAULT_VERSION}=require('./versions');
+const DEFAULT_FIREBASE_PROJECT='minecraft-friend-player';
+const DEFAULT_FIREBASE_URL='https://minecraft-friend-player-default-rtdb.firebaseio.com/';
+function defaultFirebaseUrl(projectId){return projectId===DEFAULT_FIREBASE_PROJECT?DEFAULT_FIREBASE_URL:'';}
 function checkConfig(value){
  if(!value||typeof value!=='object'||Array.isArray(value))throw Error('La configuración debe ser un objeto JSON.');
  const clean=(key,max=100)=>{const v=value[key];if(v==null)return '';if(typeof v!=='string'||v.length>max||/[\x00-\x1f\x7f]/.test(v))throw Error('Configuración inválida: '+key);return v.trim();};
@@ -15,7 +18,7 @@ function checkConfig(value){
  if(connection==='server'&&(!serverHost||(!isIP(serverHost)&&!(/^(?=.{1,253}$)[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/i.test(serverHost)&&!serverHost.includes('..')))))throw Error('Indica el dominio o IP del servidor, sin URL ni contraseña.');
  const worldSeed=clean('worldSeed',25);if(worldSeed){try{if(!/^-?\d{1,19}$/.test(worldSeed)||BigInt(worldSeed)<-(1n<<63n)||BigInt(worldSeed)>=(1n<<63n))throw Error();}catch{throw Error('Semilla no válida: usa el número de 64 bits de tu mundo.');}}
  const owner=clean('owner'),botAlias=clean('botAlias')||'Friend';
- const firebaseProjectId=clean('firebaseProjectId'),firebaseCredentialPath=clean('firebaseCredentialPath',500),firebaseDatabaseUrl=clean('firebaseDatabaseUrl',300);
+ const firebaseProjectId=clean('firebaseProjectId')||DEFAULT_FIREBASE_PROJECT,firebaseCredentialPath=clean('firebaseCredentialPath',500),firebaseDatabaseUrl=clean('firebaseDatabaseUrl',300)||defaultFirebaseUrl(firebaseProjectId);
  if(firebaseDatabaseUrl){let url;try{url=new URL(firebaseDatabaseUrl);}catch{throw Error('URL de Realtime Database no válida.');}
   if(url.protocol!=='https:'||url.username||url.password||url.port||url.search||url.hash||url.pathname!=='/'||!/(?:\.firebaseio\.com|\.firebasedatabase\.app)$/.test(url.hostname))throw Error('Usa la URL HTTPS oficial de Realtime Database.');
  }
@@ -33,4 +36,4 @@ function loadConfig(file=path.join(root,'config.local.json')){
  try{return checkConfig(JSON.parse(fs.readFileSync(file,'utf8')));}
  catch(err){if(err.code==='ENOENT')throw Error('Copia config.example.json a config.local.json y configura el modo. No publiques config.local.json ni .data/.');throw err;}
 }
-module.exports={root,checkConfig,loadConfig};
+module.exports={root,checkConfig,loadConfig,DEFAULT_FIREBASE_PROJECT,DEFAULT_FIREBASE_URL,defaultFirebaseUrl};
