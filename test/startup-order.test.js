@@ -106,3 +106,41 @@ test('diagnóstico NetherNet identifica restricción de interfaces sin revelar d
  assert.equal(denied.available,false);assert.match(denied.reason,/impide/);
  assert.equal(nethernetCapability(()=>({lo:[{family:'IPv4',internal:true}]})).available,false);
 });
+test('autorización Bedrock previa usa la versión seleccionada, valida cadena y token, serializa solicitudes externas',async()=>{
+ const {prepareMinecraftAuth}=require('../src/microsoft');
+ const events=[];let concurrent=0,peak=0;
+ const mock={
+  async getMinecraftBedrockToken(key,options){
+   concurrent++;peak=Math.max(peak,concurrent);events.push(['token',key,options.version]);
+   await new Promise(resolve=>setImmediate(resolve));concurrent--;
+   // Simulate a nested call to the original object's own method.
+   await this.getXboxToken();
+   return {chain:['a','b'],token:'fake'};
+  },
+  async getXboxToken(){events.push(['xbox']);return {};}
+ };
+ const wrapped=await prepareMinecraftAuth(mock,'1.26.52',{logger,makePublicKey:()=> 'preflight'});
+ assert.deepEqual(events,[['token','preflight','1.26.52'],['xbox']]);
+ await Promise.all([wrapped.getMinecraftBedrockToken('client1'),wrapped.getMinecraftBedrockToken('client2',{version:'1.20.62'})]);
+ await wrapped.waitForAuthIdle();
+ assert.equal(peak,1);assert.deepEqual(events.filter(x=>x[0]==='token'),[['token','preflight','1.26.52'],['token','client1','1.26.52'],['token','client2','1.26.52']]);
+});
+test('token Microsoft vencido se distingue del error de red y no se reintenta como WebRTC',async()=>{
+ const {prepareMinecraftAuth}=require('../src/microsoft');
+ await assert.rejects(prepareMinecraftAuth({getMinecraftBedrockToken:async()=>{throw Error('expired_token: device code has expired')}},'1.26.52',{logger,makePublicKey:()=> 'fake'}),error=>error.code==='AUTH_EXPIRED');
+ const {EventEmitter}=require('node:events');
+ const bot=new BedrockBot(checkConfig({connection:'friend'}),{logger,createClient:()=>{const c=new EventEmitter();c.close=()=>{};return c;}});
+ const reasons=[];bot.on('disconnected',x=>reasons.push(x));
+ bot.start().emit('error',Error('Authentication failed, timed out'));
+ assert.deepEqual(reasons,['error']);assert.equal(bot.closed,true);
+});
+test('código NetherNet 14 temporal y rechazo 37 definitivo se explican sin confundir autenticación',()=>{
+ const {EventEmitter}=require('node:events');
+ for(const [code,reason] of [[14,'retryable'],[37,'error']]){
+  let options;let logged=[];const bot=new BedrockBot(checkConfig({connection:'friend'}),{logger:{info(){},warn:x=>logged.push(x)},createClient:o=>{options=o;const c=new EventEmitter();c.close=()=>{};return c;}});
+  const reasons=[];bot.on('disconnected',x=>reasons.push(x));
+  const c=bot.start();options.conLog('Server closed connection: connecterror:'+code);c.emit('close');
+  assert.deepEqual(reasons,[reason]);
+  assert.ok(logged.length);bot.stop();
+ }
+});

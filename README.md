@@ -334,3 +334,9 @@ Fuentes: [Firebase Admin](https://firebase.google.com/docs/admin/setup), [Firest
 - `node start.js --doctor` verifica si Node puede leer las interfaces de red que WebRTC necesita. Si Android o el entorno lo impiden, una detección UDP exitosa no garantiza que NetherNet establezca la sesión. Se informa la restricción sin alterar permisos del sistema.
 - `node scripts/check-transports.js` ejecuta anuncios UDP reales en loopback para ambos transportes (requiere puertos libres, sin cuenta Microsoft).
 - Validación de desarrollo: RakNet alcanzó el evento de entrada de un servidor Bedrock de prueba local; NetherNet respondió a UDP, pero la negociación WebRTC no terminó en el entorno restringido. La conexión autenticada a un mundo real sigue pendiente.
+
+### Si aparece CONNECTERROR 14 o un código Microsoft vencido
+
+El código 14 significa que se agotó la negociación WebRTC, no que la contraseña sea incorrecta. Antes de intentar el mundo se verifica por separado la autorización de Minecraft Bedrock para la versión elegida. Las llamadas de autenticación se realizan en serie con la misma sesión y los reintentos de red no generan solicitudes de autorización concurrentes.
+
+Microsoft controla el tiempo del código de dispositivo. Si vence, autoriza el código nuevo en la página oficial; no borres `.data/auth/`. La sesión vinculada utiliza la caché y renovación de tokens oficiales cuando están disponibles. Si la cuenta requiere una nueva autorización, el bot detiene la conexión en vez de seguir intentando la red.

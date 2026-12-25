@@ -4,7 +4,7 @@ const fs=require('node:fs');
 const path=require('node:path');
 const {loadConfig,root}=require('./config');
 const {setup,ensureStartupProviders,providerKeys,selectDestination}=require('./setup');
-const {authenticateMicrosoft}=require('./microsoft');
+const {authenticateMicrosoft,prepareMinecraftAuth}=require('./microsoft');
 const {readObject,atomicWrite}=require('./local-store');
 const {assertSupported}=require('./versions');
 const {createAI,checkGroqKey}=require('./ai');
@@ -21,8 +21,8 @@ async function main(){
  const firstRun=!fs.existsSync(file);
  if(firstRun&&!process.stdin.isTTY)throw Error('Falta config.local.json. Configura el servidor en privado antes de arrancar.');
  const previous=readObject(file);
- const authflow=await authenticateMicrosoft({account:previous.account||'nexus-bot'});
- if(firstRun)await setup({authflow,launching:true});
+ const xboxAuthflow=await authenticateMicrosoft({account:previous.account||'nexus-bot'});
+ if(firstRun)await setup({authflow:xboxAuthflow,launching:true});
  else if(process.stdin.isTTY){
   // Una sola sesión, menú de destinos después de que Microsoft confirme la identidad.
   const destination=await selectDestination(previous);
@@ -33,6 +33,7 @@ async function main(){
  if(!firstRun)config=loadConfig();
  const protocol=assertSupported(config.version);
  console.log('Bedrock seleccionado: '+config.version+' | esquema de biblioteca: '+protocol);
+ const authflow=await prepareMinecraftAuth(xboxAuthflow,config.version);
  const bot=new BedrockBot(config,{authflow});
  const keys={...providers.keys};
  if(config.groqFreePlanConfirmed&&keys.groq&&!await checkGroqKey(keys.groq))keys.groq='';
@@ -89,16 +90,16 @@ async function main(){
    if(reason==='waiting-world'||(reason==='close'&&config.connection==='friend'&&!bot.closed)){
     rl?.close();rl=null;
     console.log('Nexus esperará 30 segundos y comprobará otra vez si el mundo está abierto. Ctrl+C para salir.');
-    timer=setTimeout(async()=>{try{await bot.start();}catch{console.warn('No se pudo comprobar el mundo.');void stop(true);}},30000);return;
+    timer=setTimeout(async()=>{try{await authflow.waitForAuthIdle();if(!stopping)await bot.start();}catch{console.warn('No se pudo comprobar el mundo.');void stop(true);}},30000);return;
    }
    if((!config.autoReconnect&&reason!=='retryable')||(config.connection==='lan'&&config.lanTransport==='raknet')||bot.closed||reason==='disconnect'||attempts>=3){void stop(reason==='error'||reason==='retryable');return;}
    rl?.close();rl=null;
    const duration=Math.min(60000,10000*(2**attempts++));
    console.log('Reintento de conexión '+attempts+'/3 en '+Math.round(duration/1000)+' segundos.');
-   timer=setTimeout(async()=>{try{await bot.start();}catch{console.error('No se pudo reconectar al mundo configurado.');void stop(true);}},duration);
+   timer=setTimeout(async()=>{try{await authflow.waitForAuthIdle();if(!stopping)await bot.start();}catch{console.error('No se pudo reconectar al mundo configurado.');void stop(true);}},duration);
  });
  console.log('Minecraft Bedrock Bot | inicio local; accede con la cuenta del bot cuando Microsoft lo solicite.');
- try{await bot.start();if(!stopping)void health.report();}
+ try{await authflow.waitForAuthIdle();if(!stopping)await bot.start();if(!stopping)void health.report();}
  catch(error){await stop(true);throw error;}
 }
 if(require.main===module)main().catch(e=>{console.error('Inicio cancelado: '+e.message);process.exitCode=1;});

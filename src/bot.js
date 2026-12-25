@@ -21,19 +21,23 @@ function showMicrosoftCode(data,logger=console){
  logger.info('Microsoft/Xbox: abre este enlace oficial en el navegador:');
  logger.info(url);
  logger.info('Código de vinculación: '+raw);
+ if(Number.isFinite(data.expires_in)&&data.expires_in>0)logger.info('El código vence en unos '+Math.ceil(data.expires_in/60)+' minutos; la sesión se guarda y renueva por separado.');
+ logger.info('Si tu cuenta personal está abierta, usa otra cuenta o abre el enlace en una pestaña privada.');
  logger.info('Inicia sesión con TU cuenta Microsoft del bot que ya tiene Minecraft, distinta del jugador anfitrión. No escribas contraseñas en Termux. Se guardará la sesión localmente.');
 }
 function waitingForWorld(error){return error?.code==='WORLD_WAITING'||/couldn.t find any sessions for the authenticated account|no hay mundos de amigos disponibles/i.test(String(error?.message||''));}
 function connectionErrorHint(error){
  const msg=String(error?.message||'');
+ if(/expired_token|device code has expired|authentication failed, timed out/i.test(msg))return 'El código de Microsoft venció. Termina la autorización antes de probar otra conexión.';
+ if(/connecterror[: ]+14\b/i.test(msg))return 'NetherNet código 14: tiempo de negociación agotado; el mundo no respondió al establecimiento WebRTC.';
  if(/(?:timed? ?out|timeout)/i.test(msg))return 'Tiempo agotado durante la conexión. Comprueba que el mundo sigue abierto, la red y los permisos de multijugador.';
  if(/connecterror:\d+/i.test(msg))return 'El transporte NetherNet no completó la negociación WebRTC.';
  if(/version|versión|outdated|protocol/i.test(msg))return 'La versión Bedrock seleccionada no coincide o no es compatible.';
  if(/authentic|unauthoriz|forbidden|xbox|microsoft/i.test(msg))return 'No se confirmó la autenticación o los permisos de Microsoft/Xbox.';
  return 'No se pudo completar o mantener la conexión. Comprueba permisos, versión, cuenta Microsoft y red.';
 }
-function optionsFor(config,{choose=chooseInteractively,onWorldSelected=()=>{},lanAdvertisement,serverAdvertisement,logger=console,authflow}={}){
- const base={username:config.account,offline:false,...(authflow?{authflow}:{}),onMsaCode:data=>showMicrosoftCode(data,logger),profilesFolder:config.profilesFolder,viewDistance:4,raknetBackend:'jsp-raknet',nethernet:{webrtcBackend:'werift'},...(config.version?{version:protocolVersionFor(config.version)}:{})};
+function optionsFor(config,{choose=chooseInteractively,onWorldSelected=()=>{},lanAdvertisement,serverAdvertisement,logger=console,authflow,onTransportLog}={}){
+ const base={username:config.account,offline:false,...(onTransportLog?{conLog:onTransportLog}:{}),...(authflow?{authflow}:{}),onMsaCode:data=>showMicrosoftCode(data,logger),profilesFolder:config.profilesFolder,viewDistance:4,raknetBackend:'jsp-raknet',nethernet:{webrtcBackend:'werift'},...(config.version?{version:protocolVersionFor(config.version)}:{})};
  if(config.connection==='friend')return {...base,connectTimeout:30000,nethernet:{...base.nethernet,signallingConnectTimeout:30000},world:{pickSession:async list=>{const selected=await selectWorld(list,{friendHost:config.friendHost,worldName:config.worldName,version:config.version,choose});onWorldSelected(selected);return selected;}}};
  if(config.connection==='server'){
   if(serverAdvertisement?.transport==='nethernet')return {...base,transport:'nethernet',host:config.serverHost,skipPing:true,connectTimeout:30000,nethernet:{...base.nethernet,signalling:'lan',networkId:serverAdvertisement.networkId}};
@@ -89,18 +93,22 @@ class BedrockBot extends EventEmitter {
    const capability=nethernetCapability();
    if(!capability.available)this.logger.warn('NetherNet: '+capability.reason+' Puede fallar WebRTC. No confundir el anuncio UDP con una conexión completa.');
   }
-  const client=factory(optionsFor(destination,{choose:this.choose,lanAdvertisement,serverAdvertisement,logger:this.logger,authflow:this.authflow,onWorldSelected:s=>{if(this.generation!==gen||this.closed)return;const p=s.customProperties||{};const host=String(p.hostName||''),world=String(p.worldName||'');this.selectedFriend={friendHost:host,worldName:world};this.worldIdentity='friend:'+(host.includes('|')||world.includes('|')?JSON.stringify([host,world]):host+'|'+world);}}));
+  let transportFailure=null;
+  const client=factory(optionsFor(destination,{onTransportLog:(...args)=>{const match=args.join(' ').match(/Server closed connection:\s*(connecterror[: ]+\d+)/i);if(match){transportFailure=match[1];this.logger.warn(connectionErrorHint(Error(transportFailure)));}},choose:this.choose,lanAdvertisement,serverAdvertisement,logger:this.logger,authflow:this.authflow,onWorldSelected:s=>{if(this.generation!==gen||this.closed)return;const p=s.customProperties||{};const host=String(p.hostName||''),world=String(p.worldName||'');this.selectedFriend={friendHost:host,worldName:world};this.worldIdentity='friend:'+(host.includes('|')||world.includes('|')?JSON.stringify([host,world]):host+'|'+world);}}));
   client.viewDistance=4;
   this.client=client;this.companion.attach(client);const current=()=>this.client===client&&this.generation===gen;
   const finish=reason=>{
    if(!current())return;
    this.goals.pause('desconexión',false);this.companion.reset();this.client=null;this.life.spawned=false;this.phase='idle';this.emit('disconnected',reason);
   };
-  client.on('error',error=>{if(!current())return;if(this.config.connection==='friend'&&!this.life.spawned&&waitingForWorld(error)){this.logger.info('Sin mundo abierto disponible. En espera de que aparezca.');finish('waiting-world');try{client.close();}catch{}return;}this.logger.warn(connectionErrorHint(error));this.emit('connection-error');const transient=this.config.connection==='friend'&&/(?:timed? ?out|timeout)/i.test(String(error?.message||''));if(!this.life.spawned&&!transient)this.closed=true;finish(transient?'retryable':'error');try{client.close();}catch{}});
+  client.on('error',error=>{if(!current())return;if(this.config.connection==='friend'&&!this.life.spawned&&waitingForWorld(error)){this.logger.info('Sin mundo abierto disponible. En espera de que aparezca.');finish('waiting-world');try{client.close();}catch{}return;}this.logger.warn(connectionErrorHint(error));this.emit('connection-error');const msg=String(error?.message||'');const authFailure=error?.code==='AUTH_EXPIRED'||error?.code==='AUTH_FAILED'||/expired_token|device code has expired|authentication failed, timed out|authorization_pending/i.test(msg);const transient=!authFailure&&this.config.connection==='friend'&&/(?:timed? ?out|timeout|connecterror[: ]+14\b)/i.test(msg);if(!this.life.spawned&&!transient)this.closed=true;finish(transient?'retryable':'error');try{client.close();}catch{}});
   client.on('text',packet=>{if(current()&&this.life.spawned)this.emit('game-chat',packet,client);});
   client.on('kick',()=>{if(!current())return;this.closed=true;finish('disconnect');});
   client.on('disconnect',()=>{if(!current())return;this.logger.warn('El anfitrión o Minecraft cerró la conexión. No se reintentará tras una expulsión.');this.closed=true;finish('disconnect');});
-  client.on('close',()=>finish(this.config.connection==='friend'&&!this.life.spawned?'retryable':'close'));
+  client.on('close',()=>{
+   if(transportFailure&&!/connecterror[: ]+14\b/i.test(transportFailure)){this.closed=true;finish('error');return;}
+   finish(this.config.connection==='friend'&&!this.life.spawned?'retryable':'close');
+  });
   client.on('session',()=>{if(current())this.phase='authenticated';});
   client.on('join',()=>{if(current()){this.phase='joining';this.logger.info('Cuenta autenticada; esperando aparición en el mundo.');}});
   for(const event of ['start_game','spawn','move_player','update_attributes','set_health','change_dimension','respawn','set_time','inventory_content','inventory_slot','item_registry','correct_player_move_prediction','add_player','player_list','remove_entity','move_entity','move_entity_delta','set_entity_motion','level_chunk','subchunk','update_block','update_subchunk_blocks','player_hotbar','mob_equipment','crafting_data','add_item_entity','take_item_entity']){

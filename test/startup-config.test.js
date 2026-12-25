@@ -81,7 +81,7 @@ test('código Microsoft oficial de la cuenta existente se muestra localmente en 
  showMicrosoftCode({user_code:'TEST-1234',verification_uri:'https://www.microsoft.com/link'},log);
  assert.equal(lines[1],'https://www.microsoft.com/link');
  assert.match(lines[2],/TEST-1234/);
- assert.match(lines[3],/cuenta Microsoft del bot que ya tiene Minecraft/);
+ assert.match(lines.at(-1),/cuenta Microsoft del bot que ya tiene Minecraft/);
  lines.length=0;
  showMicrosoftCode({user_code:'TEST-1234',verification_uri:'https://example.invalid/phishing'},log);
  assert.doesNotMatch(lines.join(' '),/example.invalid/);
