@@ -1,8 +1,7 @@
 'use strict';
 const {createHash}=require('node:crypto');
-const fs=require('node:fs');
-const path=require('node:path');
-const os=require('node:os');
+const {root}=require('./config');
+const {loadServiceAccount}=require('./credentials');
 const TTL=7*86400_000,LIMIT=20;
 const keyFor=(world,player)=>createHash('sha256').update(JSON.stringify([String(world),String(player).normalize('NFKC').toLowerCase()])).digest('hex');
 const valid=x=>x&&['user','assistant'].includes(x.role)&&typeof x.content==='string'&&x.content.length<=400;
@@ -23,16 +22,12 @@ function createFirestoreMemory(db,{now=()=>Date.now()}={}){
 }
 function initFirebase(config,env=process.env){
  if(!config.firebaseProjectId||!config.firebaseDatabaseUrl)throw Error('Configura el ID del proyecto y URL de Realtime Database con npm run setup.');
- const provided=env.GOOGLE_APPLICATION_CREDENTIALS||config.firebaseCredentialPath;
- if(provided){
-  const resolved=path.resolve(String(provided).replace(/^~[/\\]/,os.homedir()+path.sep));
-  if(!fs.existsSync(resolved))throw Error('No se encontró el archivo local de credenciales Firebase.');
-  // No se imprime ni se envía el archivo de credenciales; lo usa el SDK local.
-  env.GOOGLE_APPLICATION_CREDENTIALS=resolved;
- }
- const {initializeApp,applicationDefault,getApps}=require('firebase-admin/app');
+ const {initializeApp,applicationDefault,cert,getApps}=require('firebase-admin/app');
  const {getFirestore}=require('firebase-admin/firestore');
- const app=getApps().find(x=>x.name==='mfp')||initializeApp({projectId:config.firebaseProjectId,databaseURL:config.firebaseDatabaseUrl,credential:applicationDefault()},'mfp');
+ const credentials=config.firebaseCredentialPath&&!env.GOOGLE_APPLICATION_CREDENTIALS
+  ?cert(loadServiceAccount(config.firebaseCredentialPath,root,config.firebaseProjectId))
+  :applicationDefault();
+ const app=getApps().find(x=>x.name==='mfp')||initializeApp({projectId:config.firebaseProjectId,databaseURL:config.firebaseDatabaseUrl,credential:credentials},'mfp');
  const db=getFirestore(app);db.settings({preferRest:true});
  const {getDatabase}=require('firebase-admin/database');
  return {firestore:db,realtime:getDatabase(app),app};

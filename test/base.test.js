@@ -130,3 +130,15 @@ test('el selector pregunta y conserva o cambia versión sin tocar otras opciones
  assert.equal(await run(['sí','26.60']),'1.26.60');
  assert.equal(await run(['s','26.99']),'1.26.52');
 });
+
+test('credenciales Firebase pegadas o por archivo: validación local sin revelar claves',()=>{
+ const {generateKeyPairSync}=require('node:crypto');
+ const {parseServiceAccount}=require('../src/credentials');
+ const {privateKey}=generateKeyPairSync('rsa',{modulusLength:2048,privateKeyEncoding:{type:'pkcs8',format:'pem'},publicKeyEncoding:{type:'spki',format:'pem'}});
+ const raw=JSON.stringify({type:'service_account',project_id:'test-project',client_email:'bot@example.invalid',private_key:privateKey,unused:'not-needed'});
+ assert.equal(parseServiceAccount(raw,'test-project').private_key,privateKey);
+ assert.equal(parseServiceAccount(raw,'test-project').unused,undefined);
+ assert.throws(()=>parseServiceAccount(raw,'other-project'),/otro proyecto/);
+ assert.throws(()=>parseServiceAccount('{"apiKey":"placeholder"}'),/cuenta de servicio/);
+ assert.throws(()=>parseServiceAccount('{"type":"service_account","project_id":"test-project","client_email":"bot@example.invalid","private_key":"invalid"}'),/clave privada/);
+});

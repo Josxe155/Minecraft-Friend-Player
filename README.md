@@ -36,7 +36,10 @@ Requiere Node.js **24 o superior**. En Windows/Linux abre una terminal (puede se
 # Solo en Termux:
 pkg update
 pkg install nodejs-lts git
-# En cualquier plataforma, dentro del proyecto:
+# En Windows/Linux, instala Node.js 24 y Git antes de seguir.
+# En cualquier plataforma:
+git clone https://github.com/Josxe155/Minecraft-Friend-Player.git
+cd Minecraft-Friend-Player
 npm ci --ignore-scripts --omit=optional
 npm run doctor
 npm test
@@ -47,7 +50,11 @@ La configuración usa los transportes JavaScript para evitar depender de compila
 **Bot-Hosting:** la instalación completa verificada ocupa aproximadamente 690 MiB (sin contar caché ni datos privados); reserva al menos 1 GiB de almacenamiento. Un plan de 512 MB no permite instalarla completa. Los 256 MB de RAM y el soporte de UDP/WebRTC deben comprobarse en una partida real. Si la consola no es interactiva, configura primero `config.local.json` y los secretos privados y luego arranca con `npm start`. Comprueba la instalación real en tu dispositivo; Android puede suspender Termux en segundo plano. No se ha validado aún físicamente en Android.
 
 ## ⚙️ Configurar y ejecutar
-Ejecuta `npm run setup` o `npm start` por primera vez. La terminal te pedirá tu gamertag, nombre para invocar al bot, anfitrión, mundo, versión y las claves gratuitas de IA (opcionales, no se muestran al teclear). Para reconfigurar, ejecuta `npm run setup`.
+Ejecuta `npm run setup` o `npm start` por primera vez. La terminal te pedirá tu gamertag, nombre para invocar al bot, anfitrión, mundo, versión y las claves gratuitas de IA (opcionales, no se muestran al teclear). Para reconfigurar, ejecuta `npm run setup`. Puedes elegir cómo cargar el JSON de Firebase: ruta de archivo, pegar el JSON compacto de una sola línea (entrada oculta) o ADC. El modo pegar lo valida y lo guarda exclusivamente en `.data/firebase-credentials.json`.
+
+**Termux / Windows / Linux:** `npm run setup` → `npm start`. No necesitas editar código fuente. Las claves de Groq y OpenRouter se solicitan de forma oculta. No pegues secretos en GitHub, chats ni consolas de hosting compartidas.
+
+**Bot-Hosting / servidor sin terminal interactiva:** en su gestor privado de archivos, copia `config.example.json` a `config.local.json`, completa proyecto, URL, gamertag y mundo; copia `secrets.example.json` a `.data/secrets.json` e introduce las claves allí. Sube el JSON de Firebase Admin a `.data/firebase-credentials.json` y pon esa ruta en `firebaseCredentialPath`. Alternativamente usa las variables `GROQ_API_KEY`, `OPENROUTER_API_KEY` y `GOOGLE_APPLICATION_CREDENTIALS`. Después inicia `npm start`. Los archivos privados no deben formar parte del repositorio.
 
 Si prefieres configurarlo a mano, copia `config.example.json` a `config.local.json` (Windows: `Copy-Item config.example.json config.local.json`; Termux/Linux: `cp config.example.json config.local.json`).
 - `connection: "friend"`: mundo compartido con tu cuenta de Xbox. Completa `friendHost` y `worldName` exactos o selecciona el mundo en terminal.
