@@ -27,6 +27,8 @@ Cliente local que intenta incorporarse a un mundo multijugador de Bedrock ya abi
 - 💾 Memoria en Cloud Firestore por jugador y mundo; Realtime Database para estado y cuotas.
 - 🩺 Estado del jugador: salud, hambre, posición, dimensión, tiempo e inventario observados.
 - 📋 Comandos de diagnóstico dentro del juego y terminal, sin consumir IA.
+- 🚶 Controlador experimental de movimiento, seguimiento y giro con terreno observado.
+- 🪓 Tareas pequeñas de tala, minería e instalación de bloques, verificadas por actualizaciones del mundo.
 - 🔄 Detección de LAN en JavaScript y cierre controlado ante desconexiones.
 - 📱 Runtime común para Termux, Windows, Linux y VS Code.
 - 🔐 Configuración interactiva y credenciales excluidas de Git.
@@ -248,7 +250,7 @@ Detén el bot antes de actualizar. Mantén `config.local.json` y `.data/` para c
 | No responde en Minecraft | Invoca el alias correcto, comprueba acceso del jugador, Firebase y las cuotas/credenciales gratuitas de la IA. |
 | Termux deja de ejecutar el bot | Revisa si Android suspendió la app o cerró su proceso; mantén una sesión activa para la prueba. |
 
-`npm run doctor` verifica la instalación y `npm test` ejecuta las pruebas sin entrar a ningún mundo ni usar tus credenciales. En esta primera base aún no se ha validado físicamente una conexión real a Minecraft, ni se han implementado los controladores de supervivencia autónoma.
+`npm run doctor` verifica la instalación y `npm test` ejecuta las pruebas sin entrar a ningún mundo ni usar tus credenciales. La conexión real requiere una prueba física; el movimiento y las interacciones experimentales se describen en la sección de acciones del propietario.
 
 ## 🔥 Firebase — Firestore y Realtime Database
 
@@ -276,8 +278,30 @@ No activa cobros ni contrata servicios. Groq puede facturar si la cuenta fue con
 La ventana de memoria es de hasta siete días y veinte mensajes por interlocutor y mundo. Los documentos se identifican por un hash, no por el nombre del jugador. Los mensajes expirados no se usan y se sustituyen al volver a conversar; no se habilitan eliminaciones TTL de pago. Las claves de IA permanecen en `.data/` en tu dispositivo, ignorado por Git; el contador de cuota se comparte mediante Realtime Database. Las respuestas del modelo son texto, nunca instrucciones ejecutables.
 
 ## 🛠️ Alcance de esta base
-Detecta autenticación, aparición y desconexión; observa posición, salud, hambre, dimensión, inventario y tiempo cuando los paquetes pertinentes están disponibles y evalúa prioridades. Caminar, recoger recursos, alimentarse, construir y tomar decisiones del mundo serán controladores posteriores, todavía no implementados: no se fingen acciones ni se envían paquetes de movimiento sin probar el protocolo.
+Detecta autenticación, aparición y desconexión; observa posición, salud, hambre, dimensión, inventario y tiempo cuando los paquetes pertinentes están disponibles. El controlador experimental envía entradas de movimiento reales, selecciona objetos de la barra rápida y espera confirmaciones del mundo. La IA no puede emitir paquetes ni acciones arbitrarias: el control es determinista.
+
+### 👷 Acciones experimentales del propietario (Bedrock 26.52, 26.60 y 26.70)
+
+Con el bot dentro de un **mundo de prueba propio**, escribe estos mensajes (adapta Nexus al nombre configurado). Las acciones también están disponibles en la terminal local. No se activan automáticamente al entrar.
+
+| Orden de chat | Qué intenta hacer |
+|---|---|
+| `@Nexus mírame` | Girar a la posición observada del propietario. |
+| `@Nexus sígueme` | Caminar despacio en terreno plano, con suelo completo y aire comprobados; detenerse a dos bloques, al perder la señal, daño, obstáculo o corrección. Máximo 30 segundos y cuatro bloques sin nueva posición del servidor. |
+| `@Nexus saluda` | Animación de brazo, sin atacar. |
+| `@Nexus tala` | Romper un tronco visible y alcanzable, con hacha o mano libre; espera confirmación. |
+| `@Nexus tala un árbol` | Hasta tres troncos alcanzables de la misma columna, uno después de otro; no promete talar toda la copa. |
+| `@Nexus mina` / `@Nexus mina 3 bloques` | Uno o hasta tres bloques de piedra/mineral visibles, eligiendo un pico compatible de la barra rápida. |
+| `@Nexus construye` / `@Nexus construye un muro` | Colocar uno o hasta tres bloques de material disponible sobre suelo conocido, con confirmación de inventario entre colocaciones; no crea objetos. |
+| `@Nexus quieto` | Cancela seguimiento y tareas de bloques; tiene prioridad incluso si la IA está respondiendo. |
+| `@Nexus comportamiento` | Estado de la tarea y causa de parada. |
+
+El controlador conserva hasta 96 subchunks, acepta paletas de red sin caché e identificadores de bloque normales o hash. Solicita solo pequeñas regiones cercanas si faltan datos. Trata zonas desconocidas, líquidos, desniveles y obstáculos como no transitables. No simula teletransporte, vuelo, modo creativo, consumo de objetos ni botín. Los comandos de acción no gastan cuotas de IA.
+
+Las pruebas serializan/deserializan paquetes de las tres versiones y ejercitan subchunks, movimiento y confirmaciones simuladas. **No ha habido todavía una conexión de prueba con un mundo real de Minecraft.** No se garantiza que cada variante de red/servidor admita las acciones. Quedan por desarrollar navegación alrededor de obstáculos, saltos, recolección de objetos caídos, elaboración de herramientas, comida, combate y supervivencia autónoma de largo plazo. Los comandos experimentales no deben probarse en un mundo importante hasta comprobarlos en uno de prueba.
 
 La detección LAN se comprobó con un anuncio UDP real en un entorno local simulado. El anfitrión debe tener su mundo abierto, aceptar al bot como amigo e invitarlo/permitirle entrar según permisos de Minecraft. La conexión por Xbox está basada en la API documentada de bedrock-protocol 3.62.0; no se ha probado aún una partida real ni se ha autenticado ninguna cuenta.
+
+Referencias de movimiento y bloques: [Mojang — Player Movement Overview](https://github.com/Mojang/bedrock-protocol-docs/blob/main/additional_docs/PlayerMovementOverview.md), [esquemas de Bedrock de Minecraft Data](https://github.com/PrismarineJS/minecraft-data), [Prismarine Registry](https://github.com/PrismarineJS/prismarine-registry), [codificación de paletas de Dragonfly](https://github.com/df-mc/dragonfly/blob/master/server/world/chunk/encoding.go).
 
 Fuentes: [Firebase Admin](https://firebase.google.com/docs/admin/setup), [Firestore producción](https://firebase.google.com/docs/firestore/quickstart-server), [Groq Free y límites](https://console.groq.com/docs/rate-limits), [OpenRouter Free](https://openrouter.ai/openrouter/free), [bedrock-protocol](https://github.com/PrismarineJS/bedrock-protocol/blob/master/docs/API.md#nethernet-transport), [mundos de amigos Bedrock](https://help.minecraft.net/hc/en-us/articles/24122512131213), [Termux Node.js](https://github.com/termux/termux-packages/tree/master/packages/nodejs-lts).

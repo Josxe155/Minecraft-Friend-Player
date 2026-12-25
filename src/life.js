@@ -11,9 +11,10 @@ function itemCount(item){
 }
 class LifeState {
  constructor(){this.reset();}
- reset(){this.spawned=false;this.health=null;this.hunger=null;this.position=null;this.runtimeId=null;this.dimension=null;this.time=null;this.inventory=null;}
+ reset(){this.spawned=false;this.health=null;this.hunger=null;this.position=null;this.runtimeId=null;this.dimension=null;this.time=null;this.inventory=null;this.inventoryIds=null;this.inventoryStacks=null;this.selectedSlot=null;this.inventoryRevision=0;this.itemNames=new Map();}
  apply(event,p={}){
   if(!p||typeof p!=='object')return;
+  if((event==='start_game'||event==='item_registry')&&Array.isArray(p.itemstates)){this.itemNames.clear();for(const item of p.itemstates.slice(0,30000))if(Number.isInteger(item?.runtime_id)&&typeof item?.name==='string')this.itemNames.set(item.runtime_id,item.name.slice(0,100));}
   if(event==='start_game'){
    this.runtimeId=identity(p.runtime_entity_id);
    this.position=point(p.player_position)||point(p.spawn_position);
@@ -31,13 +32,16 @@ class LifeState {
     if(n==='player.hunger'||n==='hunger')this.hunger=v;
    }
   }
+  if(event==='correct_player_move_prediction'&&p.prediction_type==='player')this.position=point(p.position)||this.position;
   if(event==='change_dimension'){
    this.dimension=dimension(p.dimension);this.position=point(p.position);
   }
   if(event==='respawn'&&this.runtimeId!==null&&identity(p.runtime_entity_id)===this.runtimeId)this.position=point(p.position)||this.position;
   if(event==='set_time'&&Number.isSafeInteger(p.time))this.time=p.time;
-  if(event==='inventory_content'&&mainInventory(p.window_id)&&Array.isArray(p.input)&&p.input.length<=100)this.inventory=p.input.map(itemCount);
-  if(event==='inventory_slot'&&mainInventory(p.window_id)&&this.inventory&&Number.isInteger(p.slot)&&p.slot>=0&&p.slot<this.inventory.length)this.inventory[p.slot]=itemCount(p.item);
+  if(event==='player_hotbar'&&Number.isInteger(p.selected_slot)&&p.selected_slot>=0&&p.selected_slot<9)this.selectedSlot=p.selected_slot;
+  if(event==='mob_equipment'&&this.runtimeId!==null&&identity(p.runtime_entity_id)===this.runtimeId&&Number.isInteger(p.selected_slot)&&p.selected_slot>=0&&p.selected_slot<9)this.selectedSlot=p.selected_slot;
+  if(event==='inventory_content'&&mainInventory(p.window_id)&&Array.isArray(p.input)&&p.input.length<=100){this.inventory=p.input.map(itemCount);this.inventoryIds=p.input.map(i=>Number.isInteger(i?.network_id)?i.network_id:0);this.inventoryStacks=p.input.map(i=>i&&typeof i==='object'?i:null);this.inventoryRevision++;}
+  if(event==='inventory_slot'&&mainInventory(p.window_id)&&this.inventory&&Number.isInteger(p.slot)&&p.slot>=0&&p.slot<this.inventory.length){this.inventory[p.slot]=itemCount(p.item);this.inventoryIds[p.slot]=Number.isInteger(p.item?.network_id)?p.item.network_id:0;this.inventoryStacks[p.slot]=p.item??null;this.inventoryRevision++;}
  }
  objective(){
   if(!this.spawned)return 'esperar aparición';
@@ -46,9 +50,25 @@ class LifeState {
   if(this.hunger!==null&&this.hunger<=6)return 'buscar comida (pendiente de controlador)';
   return 'observar el mundo';
  }
+ hotbar(){
+  if(!this.inventoryStacks)return [];
+  return this.inventoryStacks.slice(0,9).flatMap((item,slot)=>{
+   const name=this.itemNames.get(item?.network_id);
+   return itemCount(item)>0&&typeof name==='string'?[{slot,item,name:name.replace(/^minecraft:/,'')}]:[];
+  });
+ }
+ resources(){
+  if(!this.inventory||!this.inventoryIds)return null;
+  const rows=new Map();
+  for(let i=0;i<this.inventory.length;i++){
+   const count=this.inventory[i],id=this.inventoryIds[i];if(!count)continue;
+   const name=this.itemNames.get(id)||'ID '+id;rows.set(name,(rows.get(name)||0)+count);
+  }
+  return [...rows].map(([name,count])=>({name,count})).sort((a,b)=>b.count-a.count).slice(0,20);
+ }
  snapshot(){
   const inventory=this.inventory?{slots:this.inventory.length,occupied:this.inventory.filter(n=>n>0).length,items:this.inventory.reduce((a,b)=>a+b,0)}:null;
-  return {spawned:this.spawned,health:this.health,hunger:this.hunger,position:this.position?{...this.position}:null,dimension:this.dimension,time:this.time,inventory,objective:this.objective()};
+  return {spawned:this.spawned,health:this.health,hunger:this.hunger,position:this.position?{...this.position}:null,dimension:this.dimension,time:this.time,inventory,resources:this.resources(),objective:this.objective()};
  }
 }
 module.exports={LifeState};

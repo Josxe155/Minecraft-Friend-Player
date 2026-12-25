@@ -11,6 +11,7 @@ function main(){
  const p=require('bedrock-protocol/package.json');
  const lib=require('bedrock-protocol');
  if(typeof lib.createClient!=='function'||typeof require('bedrock-protocol/src/nethernet').NethernetClient!=='function')throw Error('Biblioteca Bedrock incompleta.');
+ if(typeof require('prismarine-registry')!=='function')throw Error('Registro de bloques no disponible.');
  require('firebase-admin/app');require('firebase-admin/firestore');require('firebase-admin/database');
  console.log('Node.js '+process.version+' | '+process.platform+'/'+process.arch+' | bedrock-protocol '+p.version);
  console.log('Transporte: Nethernet JS y RakNet JS disponibles para configuración.');

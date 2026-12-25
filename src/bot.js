@@ -4,6 +4,7 @@ const {LifeState}=require('./life');
 const {protocolVersionFor}=require('./versions');
 const {selectWorld,chooseInteractively}=require('./world-selector');
 const {discoverLan}=require('./lan');
+const {Companion}=require('./movement');
 
 function optionsFor(config,{choose=chooseInteractively,onWorldSelected=()=>{},lanAdvertisement}={}){
  const base={username:config.account,offline:false,profilesFolder:config.profilesFolder,viewDistance:4,raknetBackend:'jsp-raknet',nethernet:{webrtcBackend:'werift'},...(config.version?{version:protocolVersionFor(config.version)}:{})};
@@ -14,7 +15,7 @@ function optionsFor(config,{choose=chooseInteractively,onWorldSelected=()=>{},la
 }
 class BedrockBot extends EventEmitter {
  constructor(config,{createClient,logger=console,choose=chooseInteractively,discover=discoverLan}={}){
-  super();this.config=config;this.createClient=createClient;this.logger=logger;this.choose=choose;this.discover=discover;this.life=new LifeState();this.worldIdentity=null;this.client=null;this.closed=false;this.generation=0;this.discovery=null;this.phase='idle';this.selectedLanId=null;
+  super();this.config=config;this.createClient=createClient;this.logger=logger;this.choose=choose;this.discover=discover;this.life=new LifeState();this.worldIdentity=null;this.client=null;this.closed=false;this.generation=0;this.discovery=null;this.phase='idle';this.selectedLanId=null;this.companion=new Companion(this,{logger});
  }
  start(){
   if(this.client||this.discovery)throw Error('El bot ya está conectado o intentando conectar.');
@@ -44,10 +45,10 @@ class BedrockBot extends EventEmitter {
   const factory=this.createClient||require('bedrock-protocol').createClient;
   const client=factory(optionsFor(this.config,{choose:this.choose,lanAdvertisement,onWorldSelected:s=>{if(this.generation!==gen||this.closed)return;const p=s.customProperties||{};const host=String(p.hostName||''),world=String(p.worldName||'');this.worldIdentity='friend:'+(host.includes('|')||world.includes('|')?JSON.stringify([host,world]):host+'|'+world);}}));
   client.viewDistance=4;
-  this.client=client;const current=()=>this.client===client&&this.generation===gen;
+  this.client=client;this.companion.attach(client);const current=()=>this.client===client&&this.generation===gen;
   const finish=reason=>{
    if(!current())return;
-   this.client=null;this.life.spawned=false;this.phase='idle';this.emit('disconnected',reason);
+   this.companion.reset();this.client=null;this.life.spawned=false;this.phase='idle';this.emit('disconnected',reason);
   };
   client.on('error',()=>{if(!current())return;this.logger.warn('No se pudo completar o mantener la conexión. Comprueba permisos, versión, cuenta Microsoft y red.');this.emit('connection-error');if(!this.life.spawned)this.closed=true;finish('error');try{client.close();}catch{}});
   client.on('text',packet=>{if(current()&&this.life.spawned)this.emit('game-chat',packet,client);});
@@ -56,18 +57,18 @@ class BedrockBot extends EventEmitter {
   client.on('close',()=>finish('close'));
   client.on('session',()=>{if(current())this.phase='authenticated';});
   client.on('join',()=>{if(current()){this.phase='joining';this.logger.info('Cuenta autenticada; esperando aparición en el mundo.');}});
-  for(const event of ['start_game','spawn','move_player','update_attributes','set_health','change_dimension','respawn','set_time','inventory_content','inventory_slot']){
-   client.on(event,packet=>{if(!current())return;const wasSpawned=this.life.spawned;if(event==='start_game'&&this.config.connection==='lan'){const stable=packet?.world_identifier||packet?.level_id;if(typeof stable==='string'&&stable.trim())this.worldIdentity='lan-world:'+JSON.stringify([this.config.lanHost,stable.slice(0,200),String(packet.world_name||'').slice(0,100)]);}this.life.apply(event,packet);if(event==='spawn'&&!wasSpawned){this.phase='playing';this.logger.info('Bot presente en el mundo multijugador.');this.emit('spawn');}});
+  for(const event of ['start_game','spawn','move_player','update_attributes','set_health','change_dimension','respawn','set_time','inventory_content','inventory_slot','item_registry','correct_player_move_prediction','add_player','player_list','remove_entity','move_entity','move_entity_delta','set_entity_motion','level_chunk','subchunk','update_block','update_subchunk_blocks','player_hotbar','mob_equipment']){
+   client.on(event,packet=>{if(!current())return;const wasSpawned=this.life.spawned;if(event==='start_game'&&this.config.connection==='lan'){const stable=packet?.world_identifier||packet?.level_id;if(typeof stable==='string'&&stable.trim())this.worldIdentity='lan-world:'+JSON.stringify([this.config.lanHost,stable.slice(0,200),String(packet.world_name||'').slice(0,100)]);}this.life.apply(event,packet);this.companion.observe(event,packet);if(event==='spawn'&&!wasSpawned){this.phase='playing';this.logger.info('Bot presente en el mundo multijugador.');this.emit('spawn');}});
   }
   return client;
  }
  stop(){
   this.closed=true;
   const client=this.client;this.discovery?.abort();this.discovery=null;
-  this.client=null;this.generation++;this.life.spawned=false;this.phase='stopped';
+  this.companion.reset();this.client=null;this.generation++;this.life.spawned=false;this.phase='stopped';
   if(client)try{client.close();}catch{}
   this.emit('stopped');
  }
- status(){return {connected:!!this.client&&this.life.spawned,phase:this.phase,...this.life.snapshot()};}
+ status(){return {connected:!!this.client&&this.life.spawned,phase:this.phase,...this.life.snapshot(),companion:this.companion.status()};}
 }
 module.exports={BedrockBot,optionsFor};

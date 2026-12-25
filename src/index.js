@@ -9,6 +9,7 @@ const {askVersion,assertSupported}=require('./versions');
 const {createAI}=require('./ai');
 const {attachChat}=require('./game-chat');
 const {describeCommand}=require('./commands');
+const {actionFor}=require('./movement');
 const {deadline}=require('./deadline');
 const {initFirebase,createFirestoreMemory,createRealtimeQuota,attachRealtimeStatus}=require('./firebase-memory');
 const {BedrockBot}=require('./bot');
@@ -59,11 +60,11 @@ async function main(){
    attempts=0;
    if(process.stdin.isTTY&&!rl){
     rl=readline.createInterface({input:process.stdin,output:process.stdout});
-    console.log('Comandos locales: estado, salud, hambre, ubicación, inventario, hora, ayuda, salir.');
+    console.log('Comandos locales: estado, salud, hambre, ubicación, inventario, hora, recursos, sígueme, mírame, quieto, saluda, tala, mina, construye, comportamiento, ayuda, salir.');
     rl.on('line',cmd=>{
      if(cmd.trim().toLowerCase()==='salir')void stop();
      else if(cmd.trim().toLowerCase()==='estado')console.log(JSON.stringify(bot.status(),null,2));
-     else console.log(describeCommand(cmd,bot.life.snapshot())||'Comando desconocido. Escribe ayuda.');
+     else {const action=actionFor(cmd);console.log((action?bot.companion.command(action):describeCommand(cmd,bot.life.snapshot()))||'Comando desconocido. Escribe ayuda.');}
     });
    }
  });
