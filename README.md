@@ -246,7 +246,7 @@ Detén el bot antes de actualizar. Mantén `config.local.json` y `.data/` para c
 | El proceso sale con código 1 | Lee el mensaje de inicio anterior a la salida. Comprueba Node 24+, espacio libre, `npm ci` y `config.local.json`. |
 | Error durante la instalación de módulos | Revisa almacenamiento, conexión, versión de Node y que el panel no fuerce scripts de compilación nativa. |
 | No aparece ningún mundo | La cuenta del bot debe ser amiga del anfitrión, el anfitrión tiene que estar dentro del mundo y los permisos y versiones deben ser compatibles. |
-| Servidor Aternos sin conexión | Copia la dirección completa (nombre.aternos.me) y el puerto Bedrock que muestra Aternos. El servidor debe estar encendido; no necesitas estar jugando dentro. |
+| Servidor Aternos sin conexión | Copia el dominio completo (nombre.aternos.me). Con NetherNet Aternos usa el puerto público 19132; Nexus comprueba esa ruta y el puerto indicado. El servidor debe estar encendido; no necesitas estar jugando dentro. |
 | No conecta por Nethernet | Verifica UDP 7551/WebRTC, IP privada, versión y permisos; no se ha confirmado que todos los proveedores de hosting lo admitan. |
 | Firebase rechaza acceso | Revisa ID, URL, cuenta de servicio y permisos IAM; no abras las reglas públicas para solucionarlo. |
 | No responde en Minecraft | Invoca el alias correcto, comprueba acceso del jugador, Firebase y las cuotas/credenciales gratuitas de la IA. |
@@ -332,7 +332,7 @@ Fuentes: [Firebase Admin](https://firebase.google.com/docs/admin/setup), [Firest
 
 ### Diagnóstico de conexión
 
-- **NetherNet HTTP:** la primera conexión por HTTP no cifrado requiere verificar y aprobar la huella de la clave del operador. Nexus la guarda localmente y rechaza cualquier cambio inesperado; HTTPS valida el certificado. Nunca se omite la verificación del servidor. El soporte HTTP usa un commit fijado de node-nethernet; todavía se necesita una prueba autenticada contra un servidor real.
+- **NetherNet HTTP:** la primera conexión por HTTP no cifrado requiere verificar y aprobar la huella de la clave del operador. Nexus la guarda localmente y rechaza cualquier cambio inesperado; HTTPS valida el certificado. Para Aternos, la ruta moderna se verifica en 19132 sin sustituir otros servidores ni inventar anuncios. Nunca se omite la verificación del servidor. El soporte HTTP usa un commit fijado de node-nethernet; todavía se necesita una prueba autenticada contra un servidor real.
 
 - `node start.js --doctor` verifica si Node puede leer las interfaces de red que WebRTC necesita. Si Android o el entorno lo impiden, una detección UDP exitosa no garantiza que NetherNet establezca la sesión. Se informa la restricción sin alterar permisos del sistema.
 - `node scripts/check-transports.js` ejecuta anuncios UDP reales en loopback para ambos transportes (requiere puertos libres, sin cuenta Microsoft).

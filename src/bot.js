@@ -32,6 +32,8 @@ function connectionErrorHint(error,mode="friend"){
  const msg=String(error?.message||'');
  if(/expired_token|device code has expired|authentication failed, timed out/i.test(msg))return 'El código de Microsoft venció. Termina la autorización antes de probar otra conexión.';
  if(/untrusted nethernet server key/i.test(msg))return 'La clave del servidor HTTP no fue confirmada o cambió. Nexus no conectará sin verificarla.';
+ const rejection=msg.match(/nethernet http rejected the offer:\s*(\d{1,3})\b/i);
+ if(rejection)return 'El servidor NetherNet HTTP rechazó la oferta con código '+rejection[1]+'.';
  if(/nethernet http/i.test(msg))return 'Falló la señalización HTTP de NetherNet del servidor. Comprueba el puerto y que el servidor soporte este transporte.';
  if(/connecterror[: ]+14\b/i.test(msg))return 'NetherNet código 14: se agotó el plazo de respuesta de la señalización WebRTC.';
  if(/(?:timed? ?out|timeout)/i.test(msg)){
@@ -50,7 +52,7 @@ function optionsFor(config,{choose=chooseInteractively,onWorldSelected=()=>{},la
  if(config.connection==='server'){
   // Bedrock's client requires a nonzero ID while initializing; HTTP has no
   // remote network ID. The adapter replaces the unused peer before login.
-  if(serverAdvertisement?.signalling==='http')return {...base,transport:'nethernet',host:config.serverHost,port:config.serverPort,skipPing:true,connectTimeout:90000,nethernet:{...base.nethernet,signalling:'lan',networkId:1n}};
+  if(serverAdvertisement?.signalling==='http')return {...base,transport:'nethernet',host:config.serverHost,port:serverAdvertisement.targetPort??config.serverPort,skipPing:true,connectTimeout:90000,nethernet:{...base.nethernet,signalling:'lan',networkId:1n}};
   if(serverAdvertisement?.transport==='nethernet')return {...base,transport:'nethernet',host:config.serverHost,skipPing:true,connectTimeout:30000,nethernet:{...base.nethernet,signalling:'lan',networkId:serverAdvertisement.networkId}};
   return {...base,nethernet:undefined,transport:'raknet',host:config.serverHost,port:config.serverPort,skipPing:true};
  }
@@ -88,7 +90,8 @@ class BedrockBot extends EventEmitter {
    return this.detect(this.config,{signal:controller.signal}).then(ad=>{
     if(this.closed||this.generation!==gen)return null;
     this.discovery=null;
-    this.worldIdentity='server:'+JSON.stringify([this.config.serverHost,this.config.serverPort,require('node:crypto').randomUUID()]);
+    this.worldIdentity='server:'+JSON.stringify([this.config.serverHost,ad.targetPort??this.config.serverPort,require('node:crypto').randomUUID()]);
+    if(ad.targetPort&&ad.targetPort!==this.config.serverPort)this.logger.info('Aternos anunció NetherNet por su puerto público '+ad.targetPort+'; se usa ese puerto para la conexión.');
     this.logger.info(ad.signalling==='http'?'Servidor NetherNet HTTP localizado; '+(ad.verified?'versión compatible.':'versión pendiente de confirmación en el juego.'):ad.verified?'Transporte detectado: '+ad.transport+'; versión compatible.':'Sin anuncio compatible; se intentará '+ad.transport+' en el puerto indicado.');
     return this.open(gen,undefined,ad);
    }).catch(error=>{if(this.generation!==gen||this.closed)return null;this.discovery=null;this.phase='idle';throw error;});
@@ -107,7 +110,9 @@ class BedrockBot extends EventEmitter {
   let transportFailure=null;
   const client=factory(optionsFor(destination,{onTransportLog:(...args)=>{const match=args.join(' ').match(/Server closed connection:\s*(connecterror[: ]+\d+)/i);if(match){transportFailure=match[1];this.logger.warn(connectionErrorHint(Error(transportFailure),this.config.connection));}},choose:this.choose,lanAdvertisement,serverAdvertisement,logger:this.logger,authflow:this.authflow,onWorldSelected:s=>{if(this.generation!==gen||this.closed)return;const p=s.customProperties||{};const host=String(p.hostName||''),world=String(p.worldName||'');this.selectedFriend={friendHost:host,worldName:world};this.worldIdentity='friend:'+(host.includes('|')||world.includes('|')?JSON.stringify([host,world]):host+'|'+world);}}));
   if(!this.createClient&&destination.connection==='friend')attachFriendTransport(client,this.logger);
-  if(!this.createClient&&serverAdvertisement?.signalling==='http')attachHttpServerTransport(client,serverAdvertisement,{logger:this.logger});
+  if(!this.createClient&&serverAdvertisement?.signalling==='http'){
+   try{attachHttpServerTransport(client,serverAdvertisement,{logger:this.logger});}catch(error){try{client.close();}catch{}throw error;}
+  }
   client.viewDistance=4;
   this.client=client;this.companion.attach(client);const current=()=>this.client===client&&this.generation===gen;
   const finish=reason=>{
@@ -125,7 +130,7 @@ class BedrockBot extends EventEmitter {
   client.on('session',()=>{if(current())this.phase='authenticated';});
   client.on('join',()=>{if(current()){this.phase='joining';this.logger.info(this.config.connection==='server'?'Cuenta autenticada; esperando entrada al servidor Bedrock.':'Cuenta autenticada; esperando aparición en el mundo.');}});
   for(const event of ['start_game','spawn','move_player','update_attributes','set_health','change_dimension','respawn','set_time','inventory_content','inventory_slot','item_registry','correct_player_move_prediction','add_player','player_list','remove_entity','move_entity','move_entity_delta','set_entity_motion','level_chunk','subchunk','update_block','update_subchunk_blocks','player_hotbar','mob_equipment','crafting_data','add_item_entity','take_item_entity']){
-   client.on(event,packet=>{if(!current())return;const wasSpawned=this.life.spawned;if(event==='start_game'&&['lan','server'].includes(this.config.connection)){const stable=packet?.world_identifier||packet?.level_id;if(typeof stable==='string'&&stable.trim())this.worldIdentity=this.config.connection+'-world:'+JSON.stringify([this.config.connection==='server'?this.config.serverHost+':'+this.config.serverPort:this.config.lanHost,stable.slice(0,200),String(packet.world_name||'').slice(0,100)]);}this.life.apply(event,packet);if(event==='crafting_data')this.recipes.observe(packet);this.companion.observe(event,packet);if(event==='spawn'&&!wasSpawned){this.phase='playing';this.logger.info(this.config.connection==='server'?'Bot presente en el servidor Bedrock.':'Bot presente en el mundo multijugador.');this.emit('spawn');}});
+   client.on(event,packet=>{if(!current())return;const wasSpawned=this.life.spawned;if(event==='start_game'&&['lan','server'].includes(this.config.connection)){const stable=packet?.world_identifier||packet?.level_id;if(typeof stable==='string'&&stable.trim())this.worldIdentity=this.config.connection+'-world:'+JSON.stringify([this.config.connection==='server'?this.config.serverHost+':'+(serverAdvertisement?.targetPort??this.config.serverPort):this.config.lanHost,stable.slice(0,200),String(packet.world_name||'').slice(0,100)]);}this.life.apply(event,packet);if(event==='crafting_data')this.recipes.observe(packet);this.companion.observe(event,packet);if(event==='spawn'&&!wasSpawned){this.phase='playing';this.logger.info(this.config.connection==='server'?'Bot presente en el servidor Bedrock.':'Bot presente en el mundo multijugador.');this.emit('spawn');}});
   }
   return client;
  }

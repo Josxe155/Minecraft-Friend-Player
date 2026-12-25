@@ -57,20 +57,34 @@ function httpOptions(origin,{file=pinFile,approve=confirmKey}={}){
 }
 
 function attachHttpServerTransport(client,ad,{logger=console,makePeer=(...args)=>new (require('nethernet').Client)(...args),getHttpOptions=httpOptions}={}){
- client.prependOnceListener('connect_allowed',()=>{
+ const install=()=>{
   const wrapper=client.connection;
   if(!wrapper?.nethernet)throw Error('No se pudo preparar el transporte NetherNet HTTP.');
   const old=wrapper.nethernet;
+  if(old.http)return; // already installed
+  if(old.running||old._connecting||old.connection)throw Error('El transporte NetherNet HTTP no se instaló antes de iniciar la conexión.');
   const peer=makePeer(0n,client.options.host,{http:getHttpOptions(ad.origin),webrtcBackend:'werift',responseTimeoutMs:60000,inactivityTimeoutMs:15000});
   // Retain the official Bedrock adapter's callbacks; discard the UDP-only
   // discovery peer before any login or connection attempt starts.
   old.close();
   wrapper.nethernet=peer;
+  if(typeof peer.handleAnswer==='function'){
+   const receive=peer.handleAnswer;
+   peer.handleAnswer=function(...args){
+    logger.info('NetherNet HTTP: respuesta del servidor recibida e identidad verificada; estableciendo WebRTC.');
+    return receive.apply(this,args);
+   };
+  }
   peer.on('connected',value=>{logger.info('NetherNet HTTP: canal WebRTC establecido.');wrapper.onConnected(value);});
   peer.on('error',error=>wrapper.onError(error));
   peer.on('disconnect',(address,reason)=>wrapper.onCloseConnection(reason??address));
   peer.on('encapsulated',(data,address)=>wrapper.onEncapsulated({buffer:data},address));
   logger.info('Servidor: señalización HTTP NetherNet en el puerto seleccionado.');
- });
+ };
+ // createClient(skipPing:true) runs init()/connect_allowed synchronously.
+ // Authentication still awaits the account token, so replace the peer
+ // immediately when the connection was constructed, before it can connect.
+ if(client.connection?.nethernet)install();
+ else client.prependOnceListener('connect_allowed',install);
 }
 module.exports={pingHttpServer,serverOrigin,httpOptions,attachHttpServerTransport};

@@ -4,6 +4,10 @@ const {isIP}=require('node:net');
 const {randomBytes}=require('node:crypto');
 const {protocolVersionFor,compatibleVersion}=require('./versions');
 const {pingHttpServer}=require('./server-http');
+// Aternos serves modern Bedrock NetherNet on the shared public TCP port
+// 19132; the allocated port in older panels can still be a RakNet port.
+// Match only the real provider domain, never arbitrary hosts.
+const isAternos=host=>/^[a-z0-9][a-z0-9.-]*\.aternos\.me$/i.test(String(host||''))&&!String(host).includes('..');
 const MAGIC=Buffer.from('00ffff00fefefefefdfdfdfd12345678','hex');
 function raknetAdvertisement(packet,timestamp){
  if(!Buffer.isBuffer(packet)||packet.length<35||packet[0]!==0x1c||packet.readBigInt64BE(1)!==timestamp||!packet.subarray(17,33).equals(MAGIC))return null;
@@ -45,36 +49,42 @@ async function detectServer(config,{signal,raknet=pingRaknet,nethernet=pingNethe
  signal?.throwIfAborted();
  const expected=versions()[protocolVersionFor(config.version)];
  const modern=expected>=2193;
- const httpTask=modern?Promise.resolve().then(()=>http(config.serverHost,config.serverPort,{signal})):null;
- const tasks=[Promise.resolve().then(()=>raknet(config.serverHost,config.serverPort,{signal}))];
- if(httpTask)tasks.unshift(httpTask);
- // A non-standard port cannot identify a LAN NetherNet endpoint on the same host.
- if([19132,7551].includes(config.serverPort))tasks.push(Promise.resolve().then(()=>nethernet(config.serverHost,{signal})));
- const probes=await Promise.allSettled(tasks);
+ const httpOnly=expected>=2225;
+ const aternos=isAternos(config.serverHost);
+ const tasks=[];
+ // This is the provider's publicly documented route, not a port scan.
+ // Both probes use the exact selected hostname (including HTTP Host/SNI).
+ const httpPorts=modern?(aternos&&config.serverPort!==19132?[19132,config.serverPort]:[config.serverPort]):[];
+ for(const port of httpPorts)tasks.push({type:'http',port,promise:Promise.resolve().then(()=>http(config.serverHost,port,{signal})).then(ad=>({...ad,targetPort:port}))});
+ if(!httpOnly)tasks.push({type:'raknet',port:config.serverPort,promise:Promise.resolve().then(()=>raknet(config.serverHost,config.serverPort,{signal}))});
+ if(!aternos&&[19132,7551].includes(config.serverPort))tasks.push({type:'lan',port:7551,promise:Promise.resolve().then(()=>nethernet(config.serverHost,{signal}))});
+ const probes=await Promise.allSettled(tasks.map(t=>t.promise));
  signal?.throwIfAborted();
  const ads=probes.filter(x=>x.status==='fulfilled').map(x=>x.value).filter(x=>x&&['raknet','nethernet'].includes(x.transport));
- // Modern dedicated servers advertise HTTP on the exact game port, even
- // when LAN/UDP announcements are disabled. Only prefer a confirmed endpoint.
  const direct=ads.find(x=>x.signalling==='http'&&x.transport==='nethernet');
  if(direct){
   if(direct.protocol!==null&&direct.protocol!==expected)throw Error('El servidor NetherNet HTTP anuncia una versión distinta de la configurada.');
   if(direct.version&&direct.protocol===null&&!compatibleVersion(config.version,direct.version))throw Error('El servidor NetherNet HTTP anuncia una versión distinta de la configurada.');
-  return {...direct,verified:direct.protocol===expected||Boolean(direct.version)};
+  // Preserve the existing contract when no provider routing adjustment was needed.
+  const {targetPort,...ad}=direct;
+  return {...ad,...(targetPort!==config.serverPort?{targetPort}:{}),verified:direct.protocol===expected||Boolean(direct.version)};
  }
- // A RakNet advertisement was received from the exact user-selected port.
- // Do not replace a mismatching server with a different LAN world on the same host.
  const chosenPort=ads.find(x=>x.transport==='raknet');
  if(chosenPort){
   if(chosenPort.protocol!==expected)throw Error('El servidor del puerto indicado anuncia una versión distinta de la configurada.');
   return {...chosenPort,verified:true};
  }
- // NetherNet's LAN discovery uses UDP 7551, not the arbitrary configured game port.
- // Do not redirect a custom-port server to the LAN world on that host.
- if(![19132,7551].includes(config.serverPort))return {transport:'raknet',verified:false};
  const match=ads.find(x=>x.transport==='nethernet'&&(x.protocol===expected||x.protocol===null));
  if(match)return {...match,verified:match.protocol===expected};
  if(ads.length)throw Error('El servidor anuncia una versión distinta de la configurada. Revisa la versión de Minecraft.');
- // Algunos servidores bloquean el anuncio UDP. Solo se intenta el puerto RakNet que indicó el usuario.
+ // Never try obsolete RakNet blindly on a modern NetherNet-only server or
+ // Aternos when both official/entered routes are unavailable.
+ if(aternos&&modern||httpOnly){
+  const checked=tasks.map(t=>t.type+' '+t.port).join(', ');
+  const cause=Error('No respondió ningún transporte del servidor ('+checked+'). '+(aternos?'Aternos usa 19132 para NetherNet. Comprueba que el servidor esté en línea y la versión en Minecraft.':'Esta versión ya no admite RakNet; comprueba el puerto TCP NetherNet.'));
+  cause.code='SERVER_DISCOVERY_UNREACHABLE';throw cause;
+ }
+ // Legacy/third-party server may block UDP advertisements.
  return {transport:'raknet',verified:false};
 }
-module.exports={raknetAdvertisement,pingRaknet,pingNethernet,detectServer};
+module.exports={isAternos,raknetAdvertisement,pingRaknet,pingNethernet,detectServer};
