@@ -142,3 +142,20 @@ test('credenciales Firebase pegadas o por archivo: validación local sin revelar
  assert.throws(()=>parseServiceAccount('{"apiKey":"placeholder"}'),/cuenta de servicio/);
  assert.throws(()=>parseServiceAccount('{"type":"service_account","project_id":"test-project","client_email":"bot@example.invalid","private_key":"invalid"}'),/clave privada/);
 });
+
+test('arranque automático instala una sola vez y repite si el manifiesto cambia',()=>{
+ const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
+ const {ensureDependencies}=require('../start');
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'mfp-bootstrap-'));
+ let installs=0,available=false;
+ const options={logger:{log(){}},available:()=>available,install:()=>{installs++;available=true;return {status:0};}};
+ try{
+  for(const file of ['package.json','package-lock.json','.npmrc'])fs.writeFileSync(path.join(dir,file),'test');
+  ensureDependencies(dir,options);assert.equal(installs,1);
+  ensureDependencies(dir,options);assert.equal(installs,1);
+  fs.appendFileSync(path.join(dir,'package-lock.json'),'update');
+  ensureDependencies(dir,options);assert.equal(installs,2);
+  available=false;ensureDependencies(dir,options);assert.equal(installs,3);
+  available=false;assert.throws(()=>ensureDependencies(dir,{...options,install:()=>({status:1})}),/No se completó/);
+ }finally{fs.rmSync(dir,{recursive:true,force:true});}
+});

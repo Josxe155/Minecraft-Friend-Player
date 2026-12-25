@@ -8,10 +8,11 @@
     "node": ">=24"
   },
   "scripts": {
-    "start": "node src/index.js",
+    "start": "node start.js",
     "test": "node --test",
     "doctor": "node src/doctor.js",
-    "setup": "node src/setup.js"
+    "setup": "node start.js --setup",
+    "installDeps": "node start.js --install"
   },
   "dependencies": {
     "bedrock-protocol": "3.62.0",

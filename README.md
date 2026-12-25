@@ -45,6 +45,24 @@ Cliente local que intenta incorporarse a un mundo multijugador de Bedrock ya abi
 
 > No necesitas contratar un servidor dedicado de Minecraft ni un Realm. El bot intenta entrar al mundo multijugador que ya está abierto por un amigo. El anfitrión debe permanecer en su mundo.
 
+### ⚡ Arranque rápido (sin entrar a la carpeta)
+
+En Termux o Linux, desde tu carpeta de inicio, una vez instalado Node y Git:
+
+```sh
+git clone https://github.com/Josxe155/Minecraft-Friend-Player.git
+node ~/Minecraft-Friend-Player/start.js
+```
+
+En Windows PowerShell, desde tu carpeta de usuario:
+
+```powershell
+git clone https://github.com/Josxe155/Minecraft-Friend-Player.git
+node "$HOME/Minecraft-Friend-Player/start.js"
+```
+
+El iniciador instala automáticamente las dependencias de manera segura si faltan o han cambiado, abre el asistente de configuración en el primer inicio y luego arranca el bot. Si ya clonaste, omite `git clone`. Para reconfigurar, añade `--setup` al comando; para instalar sin iniciar, añade `--install`. Si clonaste el proyecto en otro lugar, usa la ruta real de `start.js`. Git no ejecuta automáticamente código al clonar, por lo que se necesita ese único comando después.
+
 ### 📱 A. Android con Termux
 
 1. Instala Termux desde una [fuente oficial](https://github.com/termux/termux-app#installation). Abre la aplicación y ejecuta:
@@ -129,7 +147,7 @@ La configuración en terminal funciona igual que en Windows y Termux.
 1. Crea un alojamiento de Node.js, no un servidor de Minecraft. Selecciona Node 24+ y confirma que permita conexiones salientes UDP/WebRTC. 
 2. Importa desde GitHub el repositorio `Josxe155/Minecraft-Friend-Player`, rama `main`. Si luego es privado, concede acceso al importador oficial de tu proveedor sin publicar tokens ni claves.
 3. Reserva al menos 1 GiB de almacenamiento. **512 MB no alcanzan para la instalación completa.** No se ha verificado aún que 256 MB de RAM permitan una partida real.
-4. Instala dependencias con `npm ci`. El archivo `.npmrc` evita scripts de compilación y dependencias opcionales innecesarias. Si el panel solicita el archivo principal, utiliza `src/index.js`; si permite definir un comando de arranque, usa `npm start`.
+4. Instala dependencias con `npm ci`. El archivo `.npmrc` evita scripts de compilación y dependencias opcionales innecesarias. Si el panel solicita el archivo principal, utiliza `src/index.js`; si permite definir un comando de arranque, usa `npm start` (también prepara las dependencias si faltan; para archivo principal puedes usar `start.js`).
 5. Antes de iniciar, carga la configuración privada en el gestor de archivos del alojamiento o en sus variables de entorno:
 
 | Archivo (privado en el alojamiento) | Qué contiene |
