@@ -325,6 +325,12 @@ Fuentes: [Firebase Admin](https://firebase.google.com/docs/admin/setup), [Firest
 - [PrismarineJS/bedrock-protocol](https://github.com/PrismarineJS/bedrock-protocol/blob/master/docs/API.md): API de clientes, mundos de amigos mediante Xbox, Nethernet LAN y RakNet. El módulo se mantiene como base multiplataforma; se usa el flujo de autenticación Microsoft oficial y JavaScript para evitar dependencias nativas.
 - [airscro/mineflayer-for-bedrock](https://github.com/airscro/mineflayer-for-bedrock): referencia para recetas, físicas y navegación; es un proyecto experimental, no se ha integrado como dependencia.
 - [LiteLDev/bedboo](https://github.com/LiteLDev/bedboo): referencia para supervivencia y API tipo Mineflayer. Requiere un monorepositorio y parches; no se ha sustituido el transporte actual por esta biblioteca.
-- Los servidores directos que solo admiten señalización HTTP de Nethernet no se deben confundir con LAN ni mundos de amigos: [seguimiento de soporte en bedrock-protocol](https://github.com/PrismarineJS/bedrock-protocol/issues/830). Se conserva RakNet para servidores compatibles hasta verificar otra ruta en Bedrock real.
+- Los servidores directos que solo admiten señalización HTTP de Nethernet no se deben confundir con LAN ni mundos de amigos: [seguimiento de soporte en bedrock-protocol](https://github.com/PrismarineJS/bedrock-protocol/issues/830). Se conserva RakNet para servidores compatibles. La detección automática usa anuncios UDP; si el puerto RakNet elegido responde, tiene prioridad. NetherNet LAN solo se selecciona cuando se usan puertos estándar y el anuncio es compatible; la señalización HTTP pública requiere soporte adicional.
 
 > Firebase Admin puede emitir una advertencia de obsolescencia de Google Auth (fromJSON). Es de la dependencia instalada, no prueba un fallo de Firestore o RTDB. No se ocultan advertencias ni se reemplaza el SDK oficial por un cliente no probado.
+
+### Diagnóstico de conexión
+
+- `node start.js --doctor` verifica si Node puede leer las interfaces de red que WebRTC necesita. Si Android o el entorno lo impiden, una detección UDP exitosa no garantiza que NetherNet establezca la sesión. Se informa la restricción sin alterar permisos del sistema.
+- `node scripts/check-transports.js` ejecuta anuncios UDP reales en loopback para ambos transportes (requiere puertos libres, sin cuenta Microsoft).
+- Validación de desarrollo: RakNet alcanzó el evento de entrada de un servidor Bedrock de prueba local; NetherNet respondió a UDP, pero la negociación WebRTC no terminó en el entorno restringido. La conexión autenticada a un mundo real sigue pendiente.

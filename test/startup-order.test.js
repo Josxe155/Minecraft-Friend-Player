@@ -68,3 +68,41 @@ test('invocación natural Nexus o nexus sin arroba, controles siguen separados',
  for(const message of ['Nexus hola','nexus hola'])assert.deepEqual(addressed({type:'chat',source_name:'Otro',message},cfg,'Bot'),{sender:'otro',text:'hola'});
  assert.equal(addressed({type:'chat',source_name:'Otro',message:'Nexusito hola'},cfg,'Bot'),null);
 });
+test('RakNet en el puerto elegido tiene prioridad, incluso si otro anuncio NetherNet es compatible',async()=>{
+ const nethernet=async()=>({transport:'nethernet',protocol:2193,networkId:42n});
+ const raknet=async()=>({transport:'raknet',protocol:2193});
+ assert.equal((await detectServer(cfg,{raknet,nethernet})).transport,'raknet');
+ await assert.rejects(detectServer(cfg,{raknet:async()=>({transport:'raknet',protocol:999}),nethernet}),/puerto indicado.*versión distinta/);
+});
+test('cancelar descubrimiento no inicia conexión alternativa',async()=>{
+ const controller=new AbortController();
+ controller.abort(new Error('cancelado'));
+ await assert.rejects(detectServer(cfg,{signal:controller.signal,raknet:()=>{throw Error('no debe ejecutarse')},nethernet:()=>{throw Error('no debe ejecutarse')}}),/cancelado/);
+});
+test('los nombres de partidas anunciados no introducen secuencias de control en consola',()=>{
+ const {summarize}=require('../src/world-selector');
+ const summary=summarize({customProperties:{hostName:'Alex\x1b[H',worldName:'Mundo\nPrueba',version:'26.52'}});
+ assert.doesNotMatch(JSON.stringify(summary),/\\u001b|\\n/);
+});
+test('un puerto personalizado no se sustituye por un mundo NetherNet ajeno',async()=>{
+ const result=await detectServer({...cfg,serverPort:25565},{raknet:async()=>{throw Error('timeout');},nethernet:async()=>{assert.fail('No se debe consultar otro puerto');}});
+ assert.deepEqual(result,{transport:'raknet',verified:false});
+});
+test('NetherNet tiene plazo de negociación y un timeout de mundo amigo permite reintento limitado',()=>{
+ const {EventEmitter}=require('node:events');
+ const config=checkConfig({account:'bot',connection:'friend'});
+ assert.equal(optionsFor(config).connectTimeout,30000);
+ const reasons=[],logs=[];
+ const bot=new BedrockBot(config,{logger:{info(){},warn:x=>logs.push(x)},createClient:()=>{const client=new EventEmitter();client.close=()=>{};return client;}});
+ bot.on('disconnected',reason=>reasons.push(reason));
+ bot.start().emit('error',Error('Connect timed out'));
+ assert.deepEqual(reasons,['retryable']);assert.equal(bot.closed,false);assert.match(logs[0],/Tiempo agotado/);
+ bot.stop();
+});
+test('diagnóstico NetherNet identifica restricción de interfaces sin revelar direcciones',()=>{
+ const {nethernetCapability}=require('../src/network-diagnostics');
+ assert.equal(nethernetCapability(()=>({eth0:[{family:'IPv4',internal:false,address:'192.168.1.5'}]})).available,true);
+ const denied=nethernetCapability(()=>{throw Error('uv_interface_addresses returned Unknown system error 1')});
+ assert.equal(denied.available,false);assert.match(denied.reason,/impide/);
+ assert.equal(nethernetCapability(()=>({lo:[{family:'IPv4',internal:true}]})).available,false);
+});

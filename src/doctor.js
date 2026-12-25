@@ -5,6 +5,7 @@ const path=require('node:path');
 const {root,loadConfig}=require('./config');
 const {assertSupported}=require('./versions');
 const {loadServiceAccount}=require('./credentials');
+const {nethernetCapability}=require('./network-diagnostics');
 function main(){
  const major=Number(process.versions.node.split('.')[0]);
  if(major<24)throw Error('Se requiere Node.js 24 o posterior.');
@@ -14,7 +15,10 @@ function main(){
  if(typeof require('prismarine-registry')!=='function')throw Error('Registro de bloques no disponible.');
  require('firebase-admin/app');require('firebase-admin/firestore');require('firebase-admin/database');
  console.log('Node.js '+process.version+' | '+process.platform+'/'+process.arch+' | bedrock-protocol '+p.version);
- console.log('Transporte: Nethernet JS y RakNet JS disponibles para configuración.');
+ console.log('Transporte: librerías NetherNet JS y RakNet JS instaladas.');
+ const capability=nethernetCapability();
+ if(capability.available)console.log('NetherNet: interfaces de red accesibles para WebRTC.');
+ else console.warn('NetherNet: '+capability.reason+' La negociación WebRTC puede fallar aunque el anuncio UDP responda. Si ocurre, prueba en otro dispositivo o entorno compatible.');
  const stat=fs.statfsSync(root);
  console.log('Espacio disponible: '+Math.round(stat.bavail*stat.bsize/1048576)+' MiB | RAM total visible: '+Math.round(os.totalmem()/1048576)+' MiB');
  if(fs.existsSync(path.join(root,'config.local.json'))){

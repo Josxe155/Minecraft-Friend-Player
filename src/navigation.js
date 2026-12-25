@@ -20,9 +20,9 @@ function flatResourcePath(terrain,eye,material,{radius=8,maxNodes=100}={}){
   if(cur.path.length>=12)continue;
   for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1]]){
    const x=cur.x+dx,z=cur.z+dz,k=key(x,z);if(seen.has(k)||Math.abs(x-sx)>radius||Math.abs(z-sz)>radius)continue;
-   seen.add(k);const next=center(x,z),mid={x:(p.x+next.x)/2,y:p.y,z:(p.z+next.z)/2};
+   const next=center(x,z),mid={x:(p.x+next.x)/2,y:p.y,z:(p.z+next.z)/2};
    if(terrain.safe(next)!==true||terrain.safe(mid)!==true)continue;
-   queue.push({x,z,path:[...cur.path,next]});
+   seen.add(k);queue.push({x,z,path:[...cur.path,next]});
   }
  }
  return null;
@@ -41,9 +41,9 @@ function flatPointPath(terrain,eye,target){
   if(cur.path.length>=12)continue;
   for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1]]){
    const x=cur.x+dx,z=cur.z+dz,k=x+','+z;if(seen.has(k)||Math.abs(x-sx)>8||Math.abs(z-sz)>8)continue;
-   seen.add(k);const n=center(x,z),mid={x:(p.x+n.x)/2,y:p.y,z:(p.z+n.z)/2};
+   const n=center(x,z),mid={x:(p.x+n.x)/2,y:p.y,z:(p.z+n.z)/2};
    if(terrain.safe(n)!==true||terrain.safe(mid)!==true)continue;
-   queue.push({x,z,path:[...cur.path,n]});
+   seen.add(k);queue.push({x,z,path:[...cur.path,n]});
   }
  }
  return null;

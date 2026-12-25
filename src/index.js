@@ -91,9 +91,10 @@ async function main(){
     console.log('Nexus esperará 30 segundos y comprobará otra vez si el mundo está abierto. Ctrl+C para salir.');
     timer=setTimeout(async()=>{try{await bot.start();}catch{console.warn('No se pudo comprobar el mundo.');void stop(true);}},30000);return;
    }
-   if(!config.autoReconnect||(config.connection==='lan'&&config.lanTransport==='raknet')||bot.closed||reason==='disconnect'||attempts>=3){void stop(reason==='error');return;}
+   if((!config.autoReconnect&&reason!=='retryable')||(config.connection==='lan'&&config.lanTransport==='raknet')||bot.closed||reason==='disconnect'||attempts>=3){void stop(reason==='error'||reason==='retryable');return;}
    rl?.close();rl=null;
    const duration=Math.min(60000,10000*(2**attempts++));
+   console.log('Reintento de conexión '+attempts+'/3 en '+Math.round(duration/1000)+' segundos.');
    timer=setTimeout(async()=>{try{await bot.start();}catch{console.error('No se pudo reconectar al mundo configurado.');void stop(true);}},duration);
  });
  console.log('Minecraft Bedrock Bot | inicio local; accede con la cuenta del bot cuando Microsoft lo solicite.');

@@ -11,8 +11,8 @@ function goalFor(input){
  if(['objetivo','progreso','estado del objetivo'].includes(c))return {type:'status'};
  if(['continua objetivo','continua el objetivo','reanuda objetivo','reanuda el objetivo'].includes(c))return {type:'resume'};
  if(['cancela objetivo','cancela el objetivo','deten objetivo','pausa objetivo'].includes(c))return {type:'cancel'};
- if(['anda a la madera','ve a la madera','anda por madera','ve por madera'].includes(c))return {type:'collect',material:'wood',amount:16};
- const m=c.match(/^(?:consigue(?:me)?|recolecta|busca|trae|ve a conseguir|anda a conseguir|ve a buscar|anda a buscar)\s+(?:(\d{1,6})\s+)?(?:(stacks?|pilas?)\s+(?:de\s+)?)?(?:de\s+)?(?:los\s+|la\s+)?(madera|troncos|diamantes?|piedra|adoquin|hierro(?: bruto)?)$/);
+ if(['anda a la madera','andar a la madera','ve a la madera','ir a la madera','anda por madera','ve por madera'].includes(c))return {type:'collect',material:'wood',amount:16};
+ const m=c.match(/^(?:consigue(?:me)?|conseguir|recolecta|recolectar|busca|buscar|trae|traer|ve a conseguir|anda a conseguir|ve a buscar|anda a buscar|recoge|recoger)\s+(?:(\d{1,6})\s+)?(?:(stacks?|pilas?)\s+(?:de\s+)?)?(?:de\s+)?(?:los\s+|la\s+)?(madera|troncos|diamantes?|piedra|adoquin|hierro(?: bruto)?)$/);
  if(!m)return null;
  const material=/^(madera|troncos)$/.test(m[3])?'wood':/^diamante/.test(m[3])?'diamond':/^hierro/.test(m[3])?'iron':'stone';
  const amount=Number(m[1]||1)*(m[2]?64:1);

@@ -71,3 +71,19 @@ test('objeto caído conocido permite ruta de recogida sin sumar inventario ficti
  assert.ok(route?.length);assert.equal(route.at(-1).x,3.5);
  assert.equal(flatPointPath(terrain,{x:.5,y:66.62,z:.5},{x:3.5,y:62,z:.5}),null);
 });
+
+test('órdenes naturales nuevas conservan cantidad y material',()=>{
+ assert.deepEqual(goalFor('andar a la madera'),{type:'collect',material:'wood',amount:16});
+ assert.deepEqual(goalFor('recoge 64 stacks de troncos'),{type:'collect',material:'wood',amount:4096});
+ assert.deepEqual(goalFor('conseguir 12 diamantes'),{type:'collect',material:'diamond',amount:12});
+});
+test('ruta de recogida puede alcanzar una celda por otra dirección cuando un borde está bloqueado',()=>{
+ const {flatPointPath}=require('../src/navigation');
+ const eye={x:.5,y:1.62,z:.5},target={x:1.5,y:0,z:.5};
+ const terrain={safe(p){
+  if(p.x===1&&p.z===.5)return false;
+  return p.x>=.5&&p.x<=1.5&&p.z>=.5&&p.z<=1.5;
+ }};
+ const route=flatPointPath(terrain,eye,target);
+ assert.ok(route);assert.deepEqual(route.at(-1),{x:1.5,y:1.62,z:.5});
+});

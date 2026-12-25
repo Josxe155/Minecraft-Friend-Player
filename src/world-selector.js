@@ -3,12 +3,14 @@ const readline=require('node:readline/promises');
 const {compatibleVersion}=require('./versions');
 const norm=v=>String(v||'').normalize('NFKC').trim().toLowerCase();
 function worldWaiting(message){const error=Error(message);error.code='WORLD_WAITING';return error;}
+function display(value,fallback,max){return String(value||fallback).replace(/[\x00-\x1f\x7f-\x9f]/g,' ').trim().slice(0,max)||fallback;}
 function summarize(s){
  const p=s?.customProperties||{};
- return {host:String(p.hostName||'(sin nombre)').slice(0,80),world:String(p.worldName||'(sin nombre)').slice(0,80),version:String(p.version||'(sin versión)').slice(0,40)};
+ return {host:display(p.hostName,'(sin nombre)',80),world:display(p.worldName,'(sin nombre)',80),version:display(p.version,'(sin versión)',40)};
 }
 async function selectWorld(sessions,{friendHost='',worldName='',version='',choose=null}={}){
- if(!Array.isArray(sessions)||!sessions.length)throw worldWaiting('No hay mundos de amigos disponibles. Abre el mundo y comprueba la amistad y permisos.');
+ if(!Array.isArray(sessions))throw Error('Xbox devolvió una lista de mundos inválida.');
+ if(!sessions.length)throw worldWaiting('No hay mundos de amigos disponibles. Abre el mundo y comprueba la amistad y permisos.');
  const candidates=sessions.filter(s=>{
   const p=summarize(s);
   return (!friendHost||norm(p.host)===norm(friendHost))&&(!worldName||norm(p.world)===norm(worldName));

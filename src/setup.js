@@ -80,7 +80,7 @@ function providerKeys(local,env=process.env){
  return {groq:key(env.GROQ_API_KEY)||key(local.groq),openrouter:key(env.OPENROUTER_API_KEY)||key(local.openrouter)};
 }
 async function configureProviders({config,secrets,env=process.env,askInput=ask,secretInput=secret,interactive=process.stdin.isTTY,edit=false,logger=console}){
- const next={...secrets};let free=config.groqFreePlanConfirmed===true||(!Object.hasOwn(config,'groqFreePlanConfirmed')&&secrets.groqFreePlanConfirmed===true);
+ const next={...secrets};let free=config.groqFreePlanConfirmed===true||(!Object.hasOwn(config,'groqFreePlanConfirmed')&&(secrets.groqFreePlanConfirmed===true||typeof secrets.groq==='string'&&!!secrets.groq.trim()&&!Object.hasOwn(secrets,'groqFreePlanConfirmed')));
  if(!interactive)return {keys:providerKeys(next,env),secrets:next,free};
  const keys=providerKeys(next,env);
  // En el arranque normal no se repite el asistente: solo se piden datos de Groq que falten.

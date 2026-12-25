@@ -43,13 +43,23 @@ async function pingNethernet(host,{signal,timeout=4000,makeClient=opts=>new (req
 async function detectServer(config,{signal,raknet=pingRaknet,nethernet=pingNethernet,versions=()=>require('bedrock-protocol/src/options').Versions}={}){
  signal?.throwIfAborted();
  const expected=versions()[protocolVersionFor(config.version)];
- const probes=await Promise.allSettled([
-  raknet(config.serverHost,config.serverPort,{signal}),
-  nethernet(config.serverHost,{signal})
- ]);
+ const tasks=[Promise.resolve().then(()=>raknet(config.serverHost,config.serverPort,{signal}))];
+ // A non-standard port cannot identify a LAN NetherNet endpoint on the same host.
+ if([19132,7551].includes(config.serverPort))tasks.push(Promise.resolve().then(()=>nethernet(config.serverHost,{signal})));
+ const probes=await Promise.allSettled(tasks);
  signal?.throwIfAborted();
  const ads=probes.filter(x=>x.status==='fulfilled').map(x=>x.value).filter(x=>x&&['raknet','nethernet'].includes(x.transport));
- const match=ads.find(x=>x.protocol===expected)||ads.find(x=>x.protocol===null);
+ // A RakNet advertisement was received from the exact user-selected port.
+ // Do not replace a mismatching server with a different LAN world on the same host.
+ const chosenPort=ads.find(x=>x.transport==='raknet');
+ if(chosenPort){
+  if(chosenPort.protocol!==expected)throw Error('El servidor del puerto indicado anuncia una versión distinta de la configurada.');
+  return {...chosenPort,verified:true};
+ }
+ // NetherNet's LAN discovery uses UDP 7551, not the arbitrary configured game port.
+ // Do not redirect a custom-port server to the LAN world on that host.
+ if(![19132,7551].includes(config.serverPort))return {transport:'raknet',verified:false};
+ const match=ads.find(x=>x.transport==='nethernet'&&(x.protocol===expected||x.protocol===null));
  if(match)return {...match,verified:match.protocol===expected};
  if(ads.length)throw Error('El servidor anuncia una versión distinta de la configurada. Revisa la versión de Minecraft.');
  // Algunos servidores bloquean el anuncio UDP. Solo se intenta el puerto RakNet que indicó el usuario.
