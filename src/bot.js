@@ -6,6 +6,7 @@ const {selectWorld,chooseInteractively}=require('./world-selector');
 const {discoverLan}=require('./lan');
 const {detectServer}=require('./server-discovery');
 const {nethernetCapability}=require('./network-diagnostics');
+const {attachFriendTransport}=require('./friend-transport');
 const {Companion}=require('./movement');
 const {GoalDirector}=require('./goals');
 const {RecipeBook}=require('./knowledge');
@@ -29,7 +30,7 @@ function waitingForWorld(error){return error?.code==='WORLD_WAITING'||/couldn.t 
 function connectionErrorHint(error){
  const msg=String(error?.message||'');
  if(/expired_token|device code has expired|authentication failed, timed out/i.test(msg))return 'El código de Microsoft venció. Termina la autorización antes de probar otra conexión.';
- if(/connecterror[: ]+14\b/i.test(msg))return 'NetherNet código 14: tiempo de negociación agotado; el mundo no respondió al establecimiento WebRTC.';
+ if(/connecterror[: ]+14\b/i.test(msg))return 'NetherNet código 14: se agotó el plazo de respuesta de la señalización WebRTC.';
  if(/(?:timed? ?out|timeout)/i.test(msg))return 'Tiempo agotado durante la conexión. Comprueba que el mundo sigue abierto, la red y los permisos de multijugador.';
  if(/connecterror:\d+/i.test(msg))return 'El transporte NetherNet no completó la negociación WebRTC.';
  if(/version|versión|outdated|protocol/i.test(msg))return 'La versión Bedrock seleccionada no coincide o no es compatible.';
@@ -38,7 +39,7 @@ function connectionErrorHint(error){
 }
 function optionsFor(config,{choose=chooseInteractively,onWorldSelected=()=>{},lanAdvertisement,serverAdvertisement,logger=console,authflow,onTransportLog}={}){
  const base={username:config.account,offline:false,...(onTransportLog?{conLog:onTransportLog}:{}),...(authflow?{authflow}:{}),onMsaCode:data=>showMicrosoftCode(data,logger),profilesFolder:config.profilesFolder,viewDistance:4,raknetBackend:'jsp-raknet',nethernet:{webrtcBackend:'werift'},...(config.version?{version:protocolVersionFor(config.version)}:{})};
- if(config.connection==='friend')return {...base,connectTimeout:30000,nethernet:{...base.nethernet,signallingConnectTimeout:30000},world:{pickSession:async list=>{const selected=await selectWorld(list,{friendHost:config.friendHost,worldName:config.worldName,version:config.version,choose});onWorldSelected(selected);return selected;}}};
+ if(config.connection==='friend')return {...base,connectTimeout:55000,nethernet:{...base.nethernet,signallingConnectTimeout:30000},world:{pickSession:async list=>{const selected=await selectWorld(list,{friendHost:config.friendHost,worldName:config.worldName,version:config.version,choose});onWorldSelected(selected);return selected;}}};
  if(config.connection==='server'){
   if(serverAdvertisement?.transport==='nethernet')return {...base,transport:'nethernet',host:config.serverHost,skipPing:true,connectTimeout:30000,nethernet:{...base.nethernet,signalling:'lan',networkId:serverAdvertisement.networkId}};
   return {...base,nethernet:undefined,transport:'raknet',host:config.serverHost,port:config.serverPort,skipPing:true};
@@ -95,6 +96,7 @@ class BedrockBot extends EventEmitter {
   }
   let transportFailure=null;
   const client=factory(optionsFor(destination,{onTransportLog:(...args)=>{const match=args.join(' ').match(/Server closed connection:\s*(connecterror[: ]+\d+)/i);if(match){transportFailure=match[1];this.logger.warn(connectionErrorHint(Error(transportFailure)));}},choose:this.choose,lanAdvertisement,serverAdvertisement,logger:this.logger,authflow:this.authflow,onWorldSelected:s=>{if(this.generation!==gen||this.closed)return;const p=s.customProperties||{};const host=String(p.hostName||''),world=String(p.worldName||'');this.selectedFriend={friendHost:host,worldName:world};this.worldIdentity='friend:'+(host.includes('|')||world.includes('|')?JSON.stringify([host,world]):host+'|'+world);}}));
+  if(!this.createClient&&destination.connection==='friend')attachFriendTransport(client,this.logger);
   client.viewDistance=4;
   this.client=client;this.companion.attach(client);const current=()=>this.client===client&&this.generation===gen;
   const finish=reason=>{

@@ -91,7 +91,7 @@ test('un puerto personalizado no se sustituye por un mundo NetherNet ajeno',asyn
 test('NetherNet tiene plazo de negociación y un timeout de mundo amigo permite reintento limitado',()=>{
  const {EventEmitter}=require('node:events');
  const config=checkConfig({account:'bot',connection:'friend'});
- assert.equal(optionsFor(config).connectTimeout,30000);
+ assert.equal(optionsFor(config).connectTimeout,55000);
  const reasons=[],logs=[];
  const bot=new BedrockBot(config,{logger:{info(){},warn:x=>logs.push(x)},createClient:()=>{const client=new EventEmitter();client.close=()=>{};return client;}});
  bot.on('disconnected',reason=>reasons.push(reason));

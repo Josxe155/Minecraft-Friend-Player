@@ -1,0 +1,57 @@
+'use strict';
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const {EventEmitter}=require('node:events');
+const {routeFor,attachFriendTransport}=require('../src/friend-transport');
+const {NethernetSignal}=require('bedrock-protocol/src/nethernet/signalling');
+const {SignalStructure,SignalType}=require('nethernet');
+const id='18446744073709550000',recipient='12345678-1234-4321-8765-123456789abc',own='1223334444';
+test('ruta Friend distingue ID numérico NetherNet de UUID de mensajería tipo 7',()=>{
+ assert.deepEqual(routeFor([{ConnectionType:7,NetherNetId:id,PmsgId:recipient}],BigInt(id)),{protocol:'jsonrpc',recipient,networkId:id});
+ assert.equal(routeFor([{ConnectionType:3,NetherNetId:id,PmsgId:recipient}],id).protocol,'legacy');
+ assert.equal(routeFor([{ConnectionType:7,NetherNetId:id}],id).missingMessagingId,true);
+ assert.equal(routeFor([{ConnectionType:7,NetherNetId:'22',PmsgId:recipient}],id).protocol,'legacy');
+});
+test('usa JSON-RPC antes de abrir la señalización, enruta por UUID y conserva el identificador interior',()=>{
+ const client=new EventEmitter(), peer=new EventEmitter(),logs=[],wire=[];
+ const properties={SupportedConnections:[{ConnectionType:7,NetherNetId:id,PmsgId:recipient}]};
+ client.connection={nethernet:peer};client.options={nethernet:{networkId:BigInt(id)}};
+ client.nethernet={session:{current:{properties:{custom:properties}}}};
+ peer.responseTimeoutMs=15000;peer.inactivityTimeoutMs=5000;
+ peer.isExpectedSignal=s=>String(s.networkId)===id&&s.connectionId===1n;
+ peer.handleSignal=s=>{assert.equal(String(s.networkId),id);};
+ peer.connect=function(){this.signalHandler(new SignalStructure(SignalType.ConnectRequest,1n,'SDP-secreto',BigInt(id)));};
+ client.once('connect_allowed',()=>{
+  assert.equal(client.options.nethernet._signallingProtocol,'jsonrpc');
+  const s=new NethernetSignal(BigInt(own),{},'1.26.51',{protocol:client.options.nethernet._signallingProtocol});
+  s.ws={readyState:1,send:data=>wire.push(JSON.parse(data))};
+  client.nethernet.signalling=s;
+  s.on('signal',sig=>peer.handleSignal(sig));
+  peer.signalHandler=s.write.bind(s);
+  peer.connect();
+ });
+ attachFriendTransport(client,{info:x=>logs.push(x),warn:x=>logs.push(x)});
+ client.emit('connect_allowed');
+ assert.equal(peer.responseTimeoutMs,40000);
+ assert.equal(peer.inactivityTimeoutMs,12000);
+ assert.equal(wire[0].params.toPlayerId,recipient);
+ const inner=JSON.parse(wire[0].params.message);
+ assert.equal(inner.params.netherNetId,own);
+ assert.match(inner.params.message,/CONNECTREQUEST 1/);
+ client.nethernet.signalling._onJsonRpcMessage({jsonrpc:'2.0',id:'response',method:'Signaling_ReceiveMessage_v1_0',params:{From:recipient,Message:JSON.stringify({params:{netherNetId:id,message:'CONNECTRESPONSE 1 SDP-remoto'}})}});
+ peer.emit('disconnect');
+ assert.match(logs.join('\n'),/oferta enviada; respuesta recibida/);
+ assert.doesNotMatch(logs.join('\n'),/SDP-|12345678|184467440737/);
+});
+test('no redirige el modo clásico y distingue timeout sin oferta',()=>{
+ const client=new EventEmitter(),peer=new EventEmitter(),logs=[];
+ client.connection={nethernet:peer};
+ client.options={nethernet:{networkId:BigInt(id)}};
+ client.nethernet={session:{current:{properties:{custom:{SupportedConnections:[{ConnectionType:3,NetherNetId:id}]}}}}};
+ peer.connect=()=>{};peer.failNegotiation=()=>{};
+ attachFriendTransport(client,{info:x=>logs.push(x),warn:x=>logs.push(x)});
+ client.emit('connect_allowed');peer.connect();peer.failNegotiation(id,14);peer.emit('disconnect');
+ assert.equal(client.options.nethernet._signallingProtocol,undefined);
+ assert.match(logs.join('\n'),/agotó localmente/);
+ assert.match(logs.join('\n'),/oferta no enviada; respuesta no recibida/);
+});

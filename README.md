@@ -337,6 +337,8 @@ Fuentes: [Firebase Admin](https://firebase.google.com/docs/admin/setup), [Firest
 
 ### Si aparece CONNECTERROR 14 o un código Microsoft vencido
 
+- En mundos de amigos que anuncian el tipo 7 y un identificador de mensajería válido, Nexus selecciona JSON-RPC y distingue el destinatario de mensajería del identificador interno de NetherNet. Se amplía el plazo de oferta a 40 segundos; la consola indica si se envió la oferta, si llegó respuesta y cuántos candidatos ICE llegaron, sin mostrar credenciales ni direcciones. El error 14 indica que venció la espera de respuesta, no demuestra que el teléfono sea incompatible. [Referencia de señalización del tipo 7](https://github.com/lactyy2/pia/blob/main/world.go).
+
 El código 14 significa que se agotó la negociación WebRTC, no que la contraseña sea incorrecta. Antes de intentar el mundo se verifica por separado la autorización de Minecraft Bedrock para la versión elegida. Las llamadas de autenticación se realizan en serie con la misma sesión y los reintentos de red no generan solicitudes de autorización concurrentes.
 
 Microsoft controla el tiempo del código de dispositivo. Si vence, autoriza el código nuevo en la página oficial; no borres `.data/auth/`. La sesión vinculada utiliza la caché y renovación de tokens oficiales cuando están disponibles. Si la cuenta requiere una nueva autorización, el bot detiene la conexión en vez de seguir intentando la red.
