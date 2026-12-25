@@ -126,8 +126,13 @@ async function selectDestination(previous={},askInput=ask,logger=console){
  const connection=await chooseConnection(previous.connection,askInput,logger);
  let serverHost='',serverPort=19132;
  if(connection==='server'){
-  serverHost=await askInput('IP o dominio del servidor Bedrock',previous.serverHost||'');
-  serverPort=Number(await askInput('Puerto Bedrock',String(previous.serverPort||19132)));
+  const previousHost=/^(?:www\.)?aternos\.me$/i.test(previous.serverHost||'')?'':previous.serverHost||'';
+  serverHost=await askInput('IP o dominio COMPLETO de tu servidor Bedrock (ej. nombre.aternos.me)',previousHost);
+  while(/^(?:www\.)?aternos\.me$/i.test(String(serverHost).trim())){
+   logger.warn('Falta el nombre de tu servidor, copia la dirección completa de Aternos.');
+   serverHost=await askInput('Dirección completa del servidor Bedrock','');
+  }
+  serverPort=Number(await askInput('Puerto Bedrock exacto que muestra el servidor',String(previous.serverPort||19132)));
  }
  const version=await askInput('Versión de Minecraft Bedrock (ej. 26.52)',previous.version||DEFAULT_VERSION);
  // Friend descubre las partidas de la cuenta vinculada y permite elegir una después.

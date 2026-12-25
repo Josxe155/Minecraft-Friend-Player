@@ -48,7 +48,7 @@ function serializeAuthentication(flow,version){
 }
 async function prepareMinecraftAuth(flow,version,{logger=console,makePublicKey=()=>generateKeyPairSync('ec',{namedCurve:'secp384r1'}).publicKey.export({type:'spki',format:'der'}).toString('base64')}={}){
  const serialized=serializeAuthentication(flow,version);
- logger.info('Verificando autorización de Minecraft Bedrock antes de buscar el mundo. Si Microsoft solicita un código, complétalo ahora.');
+ logger.info('Verificando autorización de Minecraft Bedrock antes de conectar con el destino seleccionado. Si Microsoft solicita un código, complétalo ahora.');
  try{
   // Validate with an ephemeral key; the actual client later obtains a fresh token
   // bound to its own P-384 key without exposing or reusing this test credential.

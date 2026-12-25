@@ -44,7 +44,7 @@ async function main(){
    ai=createAI({keys,groqFreePlanConfirmed:config.groqFreePlanConfirmed,quota:createRealtimeQuota(firebase.realtime,config.owner)});
    memory=createFirestoreMemory(firebase.firestore);
    console.log('Firebase: Firestore para memoria y Realtime Database para estado y cuotas. Se comprueban al usarlas.');
-   console.log('Chat IA disponible: escribe '+config.botAlias+' seguido de tu mensaje en el mundo.');
+   console.log('Chat IA disponible: escribe '+config.botAlias+' seguido de tu mensaje '+(config.connection==='server'?'en el servidor.':'en el mundo.'));
  }else console.log('Chat IA no configurado; puedes completar las claves gratuitas con npm run setup. Comandos de estado disponibles.');
  attachChat(bot,{config,ai,memory});
 
@@ -87,7 +87,7 @@ async function main(){
  });
  bot.on('disconnected',reason=>{
    if(stopping)return;
-   if(reason==='waiting-world'||(reason==='close'&&config.connection==='friend'&&!bot.closed)){
+   if(config.connection==='friend'&&(reason==='waiting-world'||(reason==='close'&&!bot.closed))){
     rl?.close();rl=null;
     console.log('Nexus esperará 30 segundos y comprobará otra vez si el mundo está abierto. Ctrl+C para salir.');
     timer=setTimeout(async()=>{try{await authflow.waitForAuthIdle();if(!stopping)await bot.start();}catch{console.warn('No se pudo comprobar el mundo.');void stop(true);}},30000);return;
@@ -95,10 +95,10 @@ async function main(){
    if((!config.autoReconnect&&reason!=='retryable')||(config.connection==='lan'&&config.lanTransport==='raknet')||bot.closed||reason==='disconnect'||attempts>=3){void stop(reason==='error'||reason==='retryable');return;}
    rl?.close();rl=null;
    const duration=Math.min(60000,10000*(2**attempts++));
-   console.log('Reintento de conexión '+attempts+'/3 en '+Math.round(duration/1000)+' segundos.');
-   timer=setTimeout(async()=>{try{await authflow.waitForAuthIdle();if(!stopping)await bot.start();}catch{console.error('No se pudo reconectar al mundo configurado.');void stop(true);}},duration);
+   console.log((config.connection==='server'?'Reintento de conexión al servidor ':'Reintento de conexión ')+attempts+'/3 en '+Math.round(duration/1000)+' segundos.');
+   timer=setTimeout(async()=>{try{await authflow.waitForAuthIdle();if(!stopping)await bot.start();}catch{console.error(config.connection==='server'?'No se pudo reconectar al servidor configurado.':'No se pudo reconectar al mundo configurado.');void stop(true);}},duration);
  });
- console.log('Minecraft Bedrock Bot | inicio local; accede con la cuenta del bot cuando Microsoft lo solicite.');
+ console.log('Minecraft Bedrock Bot | modo '+(config.connection==='server'?'Server (servidor Bedrock)':config.connection==='friend'?'Friend (mundo de amigos)':'LAN')+'; inicio local.');
  try{await authflow.waitForAuthIdle();if(!stopping)await bot.start();if(!stopping)void health.report();}
  catch(error){await stop(true);throw error;}
 }

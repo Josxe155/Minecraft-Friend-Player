@@ -16,6 +16,7 @@ function checkConfig(value){
  const serverHost=clean('serverHost',253),serverPort=value.serverPort??19132;
  if(!Number.isInteger(serverPort)||serverPort<1||serverPort>65535)throw Error('Puerto del servidor inválido.');
  if(connection==='server'&&(!serverHost||(!isIP(serverHost)&&!(/^(?=.{1,253}$)[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/i.test(serverHost)&&!serverHost.includes('..')))))throw Error('Indica el dominio o IP del servidor, sin URL ni contraseña.');
+ if(connection==='server'&&/^(?:www\.)?aternos\.me$/i.test(serverHost))throw Error('Introduce la dirección completa de TU servidor Aternos (nombre.aternos.me), no aternos.me.');
  const worldSeed=clean('worldSeed',25);if(worldSeed){try{if(!/^-?\d{1,19}$/.test(worldSeed)||BigInt(worldSeed)<-(1n<<63n)||BigInt(worldSeed)>=(1n<<63n))throw Error();}catch{throw Error('Semilla no válida: usa el número de 64 bits de tu mundo.');}}
  const owner=clean('owner'),botAlias='Nexus';
  const firebaseProjectId=clean('firebaseProjectId')||DEFAULT_FIREBASE_PROJECT,firebaseCredentialPath=clean('firebaseCredentialPath',500),firebaseDatabaseUrl=clean('firebaseDatabaseUrl',300)||defaultFirebaseUrl(firebaseProjectId);
