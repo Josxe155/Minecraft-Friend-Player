@@ -29,45 +29,189 @@ Cliente local que intenta incorporarse a un mundo multijugador de Bedrock ya abi
 - 📱 Runtime común para Termux, Windows, Linux y VS Code.
 - 🔐 Configuración interactiva y credenciales excluidas de Git.
 
-## 🚀 Instalación
-Requiere Node.js **24 o superior**. En Windows/Linux abre una terminal (puede ser la integrada de Visual Studio Code). En Termux instala Node.js y Git desde sus repositorios oficiales.
+## 🚀 Guía de instalación completa
+
+### 0. Antes de comenzar
+
+| Requisito | Detalle |
+|---|---|
+| 🎮 Minecraft | Bedrock Edition; versión inicial 26.52 (no Java Edition) |
+| 🖥️ Entorno | Node.js 24 o superior y Git |
+| 💽 Espacio | Al menos 1 GiB libre para instalar dependencias, caché y archivos locales. La instalación verificada ocupa ~690 MiB por sí sola. |
+| 🔑 Cuentas | Una cuenta Microsoft/Xbox independiente y autorizada para el bot, y el gamertag del anfitrión |
+| 🔥 Firebase | Firestore Standard y Realtime Database, ambos en modo producción/bloqueado |
+| 🧠 IA | Claves de Groq Free y/o OpenRouter Free, opcionales para el chat |
+| 🌐 Red | Acceso a Internet para Xbox, Firebase e IA; conexión UDP/WebRTC para el modo amigo |
+
+> No necesitas contratar un servidor dedicado de Minecraft ni un Realm. El bot intenta entrar al mundo multijugador que ya está abierto por un amigo. El anfitrión debe permanecer en su mundo.
+
+### 📱 A. Android con Termux
+
+1. Instala Termux desde una [fuente oficial](https://github.com/termux/termux-app#installation). Abre la aplicación y ejecuta:
 
 ```sh
-# Solo en Termux:
 pkg update
+pkg upgrade
 pkg install nodejs-lts git
-# En Windows/Linux, instala Node.js 24 y Git antes de seguir.
-# En cualquier plataforma:
+node -v
+npm -v
+git --version
+```
+
+Comprueba que Node indique `v24.x` o superior. Si no es así, actualiza los paquetes oficiales antes de continuar.
+
+2. Descarga el proyecto a la carpeta privada de Termux (no a `/sdcard`):
+
+```sh
+cd ~
 git clone https://github.com/Josxe155/Minecraft-Friend-Player.git
 cd Minecraft-Friend-Player
-npm ci --ignore-scripts --omit=optional
+npm ci
 npm run doctor
 npm test
 ```
 
-La configuración usa los transportes JavaScript para evitar depender de compilación nativa. `.npmrc` desactiva los scripts de instalación y omite dependencias opcionales; no actives las compilaciones nativas para este cliente.
-
-**Bot-Hosting:** la instalación completa verificada ocupa aproximadamente 690 MiB (sin contar caché ni datos privados); reserva al menos 1 GiB de almacenamiento. Un plan de 512 MB no permite instalarla completa. Los 256 MB de RAM y el soporte de UDP/WebRTC deben comprobarse en una partida real. Si la consola no es interactiva, configura primero `config.local.json` y los secretos privados y luego arranca con `npm start`. Comprueba la instalación real en tu dispositivo; Android puede suspender Termux en segundo plano. No se ha validado aún físicamente en Android.
-
-## ⚙️ Configurar y ejecutar
-Ejecuta `npm run setup` o `npm start` por primera vez. La terminal te pedirá tu gamertag, nombre para invocar al bot, anfitrión, mundo, versión y las claves gratuitas de IA (opcionales, no se muestran al teclear). Para reconfigurar, ejecuta `npm run setup`. Puedes elegir cómo cargar el JSON de Firebase: ruta de archivo, pegar el JSON compacto de una sola línea (entrada oculta) o ADC. El modo pegar lo valida y lo guarda exclusivamente en `.data/firebase-credentials.json`.
-
-**Termux / Windows / Linux:** `npm run setup` → `npm start`. No necesitas editar código fuente. Las claves de Groq y OpenRouter se solicitan de forma oculta. No pegues secretos en GitHub, chats ni consolas de hosting compartidas.
-
-**Bot-Hosting / servidor sin terminal interactiva:** en su gestor privado de archivos, copia `config.example.json` a `config.local.json`, completa proyecto, URL, gamertag y mundo; copia `secrets.example.json` a `.data/secrets.json` e introduce las claves allí. Sube el JSON de Firebase Admin a `.data/firebase-credentials.json` y pon esa ruta en `firebaseCredentialPath`. Alternativamente usa las variables `GROQ_API_KEY`, `OPENROUTER_API_KEY` y `GOOGLE_APPLICATION_CREDENTIALS`. Después inicia `npm start`. Los archivos privados no deben formar parte del repositorio.
-
-Si prefieres configurarlo a mano, copia `config.example.json` a `config.local.json` (Windows: `Copy-Item config.example.json config.local.json`; Termux/Linux: `cp config.example.json config.local.json`).
-- `connection: "friend"`: mundo compartido con tu cuenta de Xbox. Completa `friendHost` y `worldName` exactos o selecciona el mundo en terminal.
-- `connection: "lan"`: dispositivo anfitrión conectado a tu red, con su IP y puerto disponibles.
-- `version`: inicial `26.52`, compatible con el esquema 1.26.51 (protocolo 2193). Cambia a `26.60` u otra versión admitida cuando actualices Minecraft. Al arrancar en una terminal interactiva se pregunta si deseas cambiarla y guarda la elección en `config.local.json`. Si no hay terminal interactiva (por ejemplo Bot-Hosting), se lee el archivo privado sin esperar una respuesta; configura `MFP_PROMPT_VERSION=1` si la consola del alojamiento admite entrada de texto. La elección tiene 30 segundos de espera; si no respondes, conserva la anterior. No se cambia a una versión incompatible automáticamente.
-- `account`: alias local de la cuenta del bot. Inicia sesión con una cuenta independiente y autorizada mediante el flujo oficial de Microsoft cuando se solicite. Nunca se piden contraseñas en el código.
-- `autoReconnect`: desactivado inicialmente. Si lo activas, el modo de amigo exige un anfitrión y mundo exactos; se permiten hasta tres reintentos y no se reintenta una expulsión explícita.
+3. Configura el bot directamente en la terminal:
 
 ```sh
+npm run setup
 npm start
 ```
 
-El terminal permite `estado` y `salir`. Configuración local, tokens de la cuenta y claves quedan excluidos de Git.
+El asistente de consola te pide todas las credenciales y los datos del mundo. Consulta la sección de configuración más abajo para saber qué responder.
+
+4. Mantén Termux abierto durante las primeras pruebas. Si Android suspende la aplicación, puedes usar `termux-wake-lock` antes de iniciar y `termux-wake-unlock` al terminar; revisa la administración de batería de tu dispositivo. Esto no garantiza ejecución continua si Android mata el proceso.
+
+### 💻 B. Windows (PowerShell o Visual Studio Code)
+
+1. Instala [Node.js 24 LTS](https://nodejs.org/en/download) y [Git para Windows](https://git-scm.com/downloads/win). Si usas VS Code, abre una terminal integrada nueva.
+2. Comprueba las herramientas y clona:
+
+```powershell
+node -v
+npm -v
+git --version
+git clone https://github.com/Josxe155/Minecraft-Friend-Player.git
+cd Minecraft-Friend-Player
+npm ci
+npm run doctor
+npm test
+```
+
+3. Configura e inicia:
+
+```powershell
+npm run setup
+npm start
+```
+
+Si PowerShell impide ejecutar `npm.ps1`, usa `npm.cmd ci`, `npm.cmd run setup` y `npm.cmd start` en vez de cambiar la política de seguridad del sistema. No es necesario instalar Python ni un compilador C++ para esta configuración.
+
+### 🐧 C. Linux (incluye VS Code y WSL)
+
+Instala Git mediante el gestor de paquetes de tu distribución y Node.js 24 desde las [instrucciones oficiales de Node.js](https://nodejs.org/en/download). Después:
+
+```sh
+node -v
+git clone https://github.com/Josxe155/Minecraft-Friend-Player.git
+cd Minecraft-Friend-Player
+npm ci
+npm run doctor
+npm test
+npm run setup
+npm start
+```
+
+La configuración en terminal funciona igual que en Windows y Termux.
+
+### ☁️ D. Bot-Hosting.net u otro servidor Node.js
+
+1. Crea un alojamiento de Node.js, no un servidor de Minecraft. Selecciona Node 24+ y confirma que permita conexiones salientes UDP/WebRTC. 
+2. Importa desde GitHub el repositorio `Josxe155/Minecraft-Friend-Player`, rama `main`. Si luego es privado, concede acceso al importador oficial de tu proveedor sin publicar tokens ni claves.
+3. Reserva al menos 1 GiB de almacenamiento. **512 MB no alcanzan para la instalación completa.** No se ha verificado aún que 256 MB de RAM permitan una partida real.
+4. Instala dependencias con `npm ci`. El archivo `.npmrc` evita scripts de compilación y dependencias opcionales innecesarias. Si el panel solicita el archivo principal, utiliza `src/index.js`; si permite definir un comando de arranque, usa `npm start`.
+5. Antes de iniciar, carga la configuración privada en el gestor de archivos del alojamiento o en sus variables de entorno:
+
+| Archivo (privado en el alojamiento) | Qué contiene |
+|---|---|
+| `config.local.json` | Copia de `config.example.json`, con gamertags, mundo, versión y proyecto Firebase |
+| `.data/secrets.json` | Copia de `secrets.example.json`, con claves Groq/OpenRouter |
+| `.data/firebase-credentials.json` | JSON de cuenta de servicio de Firebase Admin |
+
+Establece `firebaseCredentialPath` en `.data/firebase-credentials.json` dentro de `config.local.json`. Las claves también se pueden definir en el panel privado como variables `GROQ_API_KEY` y `OPENROUTER_API_KEY`; para la cuenta de servicio, `GOOGLE_APPLICATION_CREDENTIALS` apunta al archivo privado.
+
+6. Inicia el proceso y revisa la consola. Si no dispone de entrada interactiva, no ejecutará el asistente de credenciales y utilizará esos archivos. Nunca incluyas secretos en los archivos publicados de GitHub, ni siquiera para un repositorio privado, ya que podrían quedar en su historial.
+
+## ⚙️ Configurar y ejecutar
+
+### Preguntas del asistente local
+
+Ejecuta `npm run setup` en Termux, Windows o Linux. También se abre automáticamente con `npm start` si todavía no existe `config.local.json` y la terminal es interactiva.
+
+| Pregunta | Qué responder |
+|---|---|
+| Tipo de conexión | `friend` para entrar al mundo de un amigo por Xbox. `lan` es experimental y requiere red local. |
+| Alias de cuenta del bot | Un identificador local, ej. `cuenta-bot`. No es la contraseña ni necesariamente el gamertag. |
+| Tu gamertag | El nombre exacto que aparece en Minecraft (cuenta del propietario). |
+| Nombre para invocarlo | Ej. `Friend`, para escribir `@Friend hola`. |
+| Anfitrión | Gamertag del amigo cuyo mundo se abrirá. Puede ser el tuyo. |
+| Mundo | Nombre exacto; si lo dejas vacío podrás elegir en terminal entre los mundos disponibles. En hosting usa nombre exacto. |
+| Versión | `26.52` por defecto; puedes escribir `26.60` u otra admitida. |
+| Otros jugadores | `s` si pueden invocar al bot; `n` para limitar el chat IA a tu gamertag. |
+| Groq Free | Confirma `s` solo si tu cuenta usa el plan gratuito, sin facturación. |
+| ID de Firebase | ID del proyecto, no el nombre visible ni la clave API. |
+| URL de RTDB | URL HTTPS exacta que muestra Realtime Database en la consola de Firebase. |
+| Credenciales Firebase | `archivo`, `pegar`, `adc` o `conservar`. |
+| Claves de IA | Pega las claves privadas en las preguntas de la terminal local. No se muestran al escribir. |
+| Reconexión | `s` solo si quieres reintentos limitados y configuraste anfitrión y mundo exactos. |
+
+- **Archivo:** indica dónde guardaste el JSON descargado de una cuenta de servicio de Firebase. En Termux, si el archivo está en Descargas puedes otorgar permiso con `termux-setup-storage` y copiarlo a una carpeta privada; en Windows indica su ruta (por ejemplo, `C:\Users\TU_USUARIO\Downloads\firebase-admin.json`). No hace falta editar el JSON.
+- **Pegar:** introduce el JSON de servicio completo, compacto y en una sola línea; la entrada es oculta y se valida localmente antes de guardarse en `.data/firebase-credentials.json`. No uses el objeto de configuración de una app web de Firebase.
+- **ADC:** usa las credenciales predeterminadas de Google del entorno.
+- **Conservar:** mantiene una configuración anterior.
+
+No te pedirá la contraseña de Microsoft. No compartas claves por chat ni las escribas en los comandos del terminal. Se guardan en archivos locales ignorados por Git.
+
+### Primer inicio y prueba de partida
+
+1. En Minecraft, usa la cuenta del anfitrión para abrir el mundo, habilita multijugador y permite los amigos. Añade como amigo a la cuenta Microsoft/Xbox independiente que usará el bot.
+2. Ejecuta `npm start`. La consola puede mostrar un enlace y un código de dispositivo para autorizar la cuenta del bot con Microsoft. Úsalos directamente en el sitio oficial indicado; nunca envíes el código a otra persona.
+3. Si no has fijado un mundo exacto, selecciona el tuyo de la lista cuando aparezca. Espera el mensaje `Bot presente en el mundo multijugador`. Confirma que aparece como jugador en Minecraft.
+4. Escribe `@Friend hola`, adaptándolo al alias que configuraste. Si Firebase y la IA están correctamente configurados, el bot intentará responder. En terminal interactiva, escribe `estado` para consultar su estado o `salir` para desconectarlo.
+
+### Cambiar versión o recuperar la configuración
+
+La versión inicial es **26.52** (protocolo 2193, con el esquema 1.26.51). En cada arranque interactivo se pregunta si quieres cambiarla; tienes 30 segundos para responder y el cambio se guarda en `config.local.json`. También puedes editar ese archivo directamente, o volver a ejecutar `npm run setup`.
+
+En hosting no interactivo se conserva la versión configurada sin esperar respuesta. Si el panel sí permite entrada en consola, puedes definir `MFP_PROMPT_VERSION=1` para habilitar la pregunta. Las versiones no admitidas se rechazan; nunca se elige otra silenciosamente.
+
+### Actualizar desde GitHub
+
+Desde la carpeta local del proyecto:
+
+```sh
+git pull
+npm ci
+npm run doctor
+npm test
+npm start
+```
+
+Detén el bot antes de actualizar. Mantén `config.local.json` y `.data/` para conservar credenciales y sesión. Si el repositorio es privado, autentícate mediante el flujo oficial de GitHub o un token de acceso de mínimo privilegio en el prompt de Git; nunca pongas un secreto en la URL de clonación.
+
+### Solución de problemas
+
+| Síntoma | Qué comprobar |
+|---|---|
+| El proceso sale con código 1 | Lee el mensaje de inicio anterior a la salida. Comprueba Node 24+, espacio libre, `npm ci` y `config.local.json`. |
+| Error durante la instalación de módulos | Revisa almacenamiento, conexión, versión de Node y que el panel no fuerce scripts de compilación nativa. |
+| No aparece ningún mundo | La cuenta del bot debe ser amiga del anfitrión, el anfitrión tiene que estar dentro del mundo y los permisos y versiones deben ser compatibles. |
+| No conecta por Nethernet | Verifica UDP/WebRTC, versión y permisos; no se ha confirmado que todos los proveedores de hosting lo admitan. |
+| Firebase rechaza acceso | Revisa ID, URL, cuenta de servicio y permisos IAM; no abras las reglas públicas para solucionarlo. |
+| No responde en Minecraft | Invoca el alias correcto, comprueba acceso del jugador, Firebase y las cuotas/credenciales gratuitas de la IA. |
+| Termux deja de ejecutar el bot | Revisa si Android suspendió la app o cerró su proceso; mantén una sesión activa para la prueba. |
+
+`npm run doctor` verifica la instalación y `npm test` ejecuta las pruebas sin entrar a ningún mundo ni usar tus credenciales. En esta primera base aún no se ha validado físicamente una conexión real a Minecraft, ni se han implementado los controladores de supervivencia autónoma.
 
 ## 🔥 Firebase — Firestore y Realtime Database
 
