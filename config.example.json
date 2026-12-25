@@ -13,7 +13,7 @@
   "autoReconnect": false,
   "owner": "",
   "botAlias": "Nexus",
-  "chatAccess": "owner",
+  "chatAccess": "mentions",
   "groqFreePlanConfirmed": false,
   "firebaseProjectId": "minecraft-friend-player",
   "firebaseCredentialPath": "",

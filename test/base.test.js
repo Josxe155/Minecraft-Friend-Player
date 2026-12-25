@@ -110,7 +110,7 @@ test('selector 26.52 por defecto, hotfix y versión nueva sin confundir mundos',
  const cfg=checkConfig({account:'bot',connection:'friend',friendHost:'Amigo',worldName:'Mundo',version:'26.52'});
  const opts=optionsFor(cfg);
  assert.equal(opts.version,'1.26.51');assert.equal(await opts.world.pickSession([world]),world);
- await assert.rejects(selectWorld([world],{...cfg,version:'26.60'}),/no está disponible/);
+ await assert.rejects(selectWorld([world],{...cfg,version:'26.60'}),/no coincide con la versión/);
 });
 
 test('el selector pregunta y conserva o cambia versión sin tocar otras opciones',async()=>{

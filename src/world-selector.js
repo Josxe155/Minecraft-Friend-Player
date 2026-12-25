@@ -2,17 +2,20 @@
 const readline=require('node:readline/promises');
 const {compatibleVersion}=require('./versions');
 const norm=v=>String(v||'').normalize('NFKC').trim().toLowerCase();
+function worldWaiting(message){const error=Error(message);error.code='WORLD_WAITING';return error;}
 function summarize(s){
  const p=s?.customProperties||{};
  return {host:String(p.hostName||'(sin nombre)').slice(0,80),world:String(p.worldName||'(sin nombre)').slice(0,80),version:String(p.version||'(sin versión)').slice(0,40)};
 }
 async function selectWorld(sessions,{friendHost='',worldName='',version='',choose=null}={}){
- if(!Array.isArray(sessions)||!sessions.length)throw Error('No hay mundos de amigos disponibles. Abre el mundo y comprueba la amistad y permisos.');
- const list=sessions.filter(s=>{
+ if(!Array.isArray(sessions)||!sessions.length)throw worldWaiting('No hay mundos de amigos disponibles. Abre el mundo y comprueba la amistad y permisos.');
+ const candidates=sessions.filter(s=>{
   const p=summarize(s);
-  return (!friendHost||norm(p.host)===norm(friendHost))&&(!worldName||norm(p.world)===norm(worldName))&&(!version||compatibleVersion(version,p.version));
+  return (!friendHost||norm(p.host)===norm(friendHost))&&(!worldName||norm(p.world)===norm(worldName));
  });
- if(!list.length)throw Error('El mundo configurado no está disponible o no coincide con la versión; no se intentará otro mundo.');
+ if(!candidates.length)throw worldWaiting('El mundo configurado no está disponible; no se intentará otro mundo.');
+ const list=candidates.filter(s=>!version||compatibleVersion(version,summarize(s).version));
+ if(!list.length)throw Error('El mundo configurado no coincide con la versión seleccionada; no se intentará otro mundo.');
  if(friendHost&&worldName&&list.length===1)return list[0];
  if(typeof choose!=='function')throw Error('No se puede elegir el mundo sin confirmación. Configura friendHost y worldName exactos.');
  const index=await choose(list.map(summarize));

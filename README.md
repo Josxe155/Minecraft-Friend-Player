@@ -20,9 +20,9 @@
 
 ## ✨ Características actuales
 
-Cliente local que intenta incorporarse como un jugador a mundos de amigos Xbox, LAN o servidores Bedrock compatibles configurados por el propietario. No crea un servidor ni un Realm.
+Cliente local que inicia sesión en Microsoft/Xbox y después permite elegir entre mundos multijugador y servidores Bedrock compatibles. No crea un servidor ni un Realm.
 
-- 🌍 Conexión a mundos de amigos mediante Xbox (Nethernet), LAN o servidores Bedrock RakNet configurados por dominio/IP y puerto.
+- 🌍 Inicio de sesión Microsoft unificado y selección entre mundos Xbox y servidores Bedrock; detección de NetherNet o RakNet cuando hay anuncios compatibles.
 - 🎯 Objetivos por cantidad de recursos comprobados en inventario y búsqueda de rutas planas conocidas.
 - 📚 Consulta pública de Minecraft Wiki, guía de recetas y mapa de semillas autorizado.
 - 🧠 Chat con Groq y respaldo exclusivamente gratuito de OpenRouter.
@@ -178,36 +178,31 @@ Ejecuta `npm run setup` en Termux, Windows o Linux. También se abre automática
 
 | Pregunta | Qué responder |
 |---|---|
-| Tipo de conexión | Escribe `1` Friend (multijugador Xbox), `2` Server (servidor Bedrock compatible) o `3` LAN (mismo dispositivo o red). |
+| Destino después de vincular Microsoft | Escribe `1` Mundo multijugador (Friend) o `2` Servidor Bedrock (Server). |
 | Servidor | Solo en modo server, indica dominio o IP y puerto UDP; por defecto 19132. No proporciona acceso a servidores sin tu autorización. |
-| Semilla | Opcional para tu propio mundo LAN o de amigo; se guarda en config.local.json y no se envía al servidor ni a servicios de IA. |
-| IP LAN | La IP privada del dispositivo anfitrión; si Minecraft y Termux están en el mismo teléfono, prueba `127.0.0.1`. Si no responde, prueba la IP Wi-Fi privada del anfitrión. |
-| Transporte LAN | `nethernet` para Bedrock actual (descubrimiento UDP 7551 automático); `raknet` solo para mundos antiguos, con puerto 19132 si corresponde. |
-| Cuenta del bot | El alias interno se configura automáticamente. La cuenta real se vincula con Microsoft después. |
+| Cuenta del bot | Vinculación Microsoft oficial primero; se reutiliza la sesión local. |
 | Tu gamertag | El nombre exacto que aparece en Minecraft (cuenta del propietario). |
-| Nombre para invocarlo | Siempre Nexus: escribe `@Nexus hola`. No necesitas configurarlo. |
-| Anfitrión | Gamertag del amigo cuyo mundo se abrirá. Puede ser el tuyo. |
-| Mundo | Nombre exacto; si lo dejas vacío podrás elegir en terminal entre los mundos disponibles. En hosting usa nombre exacto. |
+| Nombre para invocarlo | Siempre Nexus: escribe `Nexus hola`. No necesitas configurarlo. |
+| Multijugador | Solo indica la versión; el bot muestra las partidas disponibles de Xbox para elegir una. |
 | Versión | `26.52` por defecto; puedes escribir `26.60` u otra admitida. |
-| Otros jugadores | `s` si pueden invocar al bot; `n` para limitar el chat IA a tu gamertag. |
-| Groq Free | Confirma `s` solo si tu cuenta usa el plan gratuito, sin facturación. Luego aparece una entrada oculta para la clave. |
+| Otros jugadores | Pueden invocar Nexus; las acciones administrativas siguen reservadas al propietario. |
+| Groq | Pega una clave del plan gratuito si falta. Se verifica el acceso al modelo, no la facturación. Si ya existe no se pide otra vez. |
 | ID de Firebase | Automático: `minecraft-friend-player`. No se pregunta en la consola. |
 | URL de RTDB | Automática: `https://minecraft-friend-player-default-rtdb.firebaseio.com/`. |
 | Credenciales Firebase | Pega todo el texto del JSON directamente cuando te lo pida. No hay rutas ni opciones de archivos. |
 | Claves de IA | Pega las claves privadas en las preguntas de la terminal local. No se muestran al escribir. |
-| Reconexión | `s` solo si quieres reintentos limitados y configuraste anfitrión y mundo exactos. |
+| Espera de mundo | Automática: si no hay mundo disponible, se comprueba cada 30 segundos hasta que lo abras o pulses Ctrl+C. |
 
 1. Abre [Cuentas de servicio de Firebase](https://console.firebase.google.com/project/minecraft-friend-player/settings/serviceaccounts/adminsdk), elige **Generar nueva clave privada** y abre el JSON con un editor de texto privado.
 2. Copia el contenido completo del JSON, desde `{` hasta `}`. No copies el nombre del archivo ni la ruta.
 3. Cuando el asistente diga **Pega aquí el texto JSON de Firebase**, pega directamente el contenido. Puede estar en una sola línea o en varias. Pulsa Enter. El bot lo valida y lo guarda automáticamente en su carpeta privada; no se imprime ni llega a GitHub. Si ya se configuró Firebase, no lo preguntará de nuevo. No necesitas Termux:API ni darle acceso a Descargas para este procedimiento.
 
 En las claves de IA verás asteriscos al escribir o pegar. Pulsa Enter después de pegar. En Termux, mantén pulsada la pantalla y elige Pegar. El contenido real no se imprime.
-- **Conservar:** mantiene una configuración anterior.
 
 #### 🔐 Vincular la cuenta Microsoft del bot
 
 - En la pregunta del alias local, escribe `nexus-bot` (o el nombre que prefieras). Ese alias solo identifica la sesión guardada en el dispositivo; no es un correo ni una contraseña.
-- Una vez terminada la configuración de Firebase, el bot abrirá el flujo oficial de autenticación Microsoft cuando necesite vincular la cuenta. Abre el enlace que muestre la consola, introduce el código de dispositivo y elige la cuenta Microsoft/Xbox del bot, distinta de la que utiliza el anfitrión en Minecraft.
+- Al iniciar, antes de escoger destino, el bot comprobará la cuenta Microsoft/Xbox y abrirá el flujo oficial cuando necesite vincularla. Abre el enlace que muestre la consola, introduce el código de dispositivo y elige la cuenta Microsoft/Xbox del bot, distinta de la que utiliza el anfitrión en Minecraft.
 - El bot conserva su sesión en `.data/auth/`, dentro de la instalación local. Al actualizar con `git pull` se conserva esa carpeta; en una instalación nueva tendrás que vincular la cuenta nuevamente.
 - No te pedirá la contraseña de Microsoft en Termux: introdúcela únicamente en el sitio oficial de Microsoft si es necesario. No publiques correos privados, contraseñas, códigos de vinculación ni sesiones en GitHub.
 
@@ -215,18 +210,18 @@ Las claves de Firebase y de IA se guardan en archivos locales ignorados por Git.
 
 ### Primer inicio y prueba de partida
 
-1. Para mundos de amigos o LAN, abre el mundo y habilita multijugador. Para un servidor, confirma que admite clientes automatizados y configura su dirección y puerto en el asistente. Añade como amigo a la cuenta Microsoft/Xbox independiente que usará el bot.
+1. Para mundos de amigos, abre el mundo y habilita multijugador. Para un servidor, confirma que admite clientes automatizados y configura su dirección y puerto en el asistente. Añade como amigo a la cuenta Microsoft/Xbox independiente que usará el bot.
 2. Ejecuta `npm start`. La consola puede mostrar un enlace y un código de dispositivo para autorizar la cuenta del bot con Microsoft. Úsalos directamente en el sitio oficial indicado; nunca envíes el código a otra persona.
 3. Si no has fijado un mundo exacto, selecciona el tuyo de la lista cuando aparezca. Espera el mensaje `Bot presente en el mundo multijugador`. Confirma que aparece como jugador en Minecraft.
-4. Escribe `@Nexus hola`. Si Firebase y la IA están correctamente configurados, el bot intentará responder. En terminal interactiva, escribe `estado` para consultar su estado o `salir` para desconectarlo.
+4. Escribe `Nexus hola`. Si Firebase y la IA están correctamente configurados, el bot intentará responder. En terminal interactiva, escribe `estado` para consultar su estado o `salir` para desconectarlo.
 
-### Conexión LAN en Android
+### Compatibilidad LAN heredada (configuración manual)
 
-Activa multijugador y visibilidad LAN en el mundo, y mantén Minecraft abierto. El modo Nethernet busca únicamente en la IP privada indicada, sin usar módulos nativos; no requiere que escribas un puerto. Si el mundo anuncia otra versión, el bot cancela en vez de probar otra. El modo LAN continúa requiriendo una cuenta Microsoft/Xbox del bot, distinta de la cuenta del anfitrión. Android puede suspender Termux al cambiar de aplicación, y aún no se ha confirmado la conexión física desde el mismo teléfono. La prueba local de UDP está disponible con `node scripts/check-lan.js` desde la carpeta del proyecto, sin Minecraft abierto ni cuentas reales.
+LAN no aparece en el selector nuevo. La configuración manual heredada sigue disponible para instalaciones no interactivas. Activa multijugador y visibilidad LAN en el mundo, y mantén Minecraft abierto. El modo Nethernet busca únicamente en la IP privada indicada, sin usar módulos nativos; no requiere que escribas un puerto. Si el mundo anuncia otra versión, el bot cancela en vez de probar otra. El modo LAN continúa requiriendo una cuenta Microsoft/Xbox del bot, distinta de la cuenta del anfitrión. Android puede suspender Termux al cambiar de aplicación, y aún no se ha confirmado la conexión física desde el mismo teléfono. La prueba local de UDP está disponible con `node scripts/check-lan.js` desde la carpeta del proyecto, sin Minecraft abierto ni cuentas reales.
 
 ### Cambiar versión o recuperar la configuración
 
-La versión inicial es **26.52** (protocolo 2193, con el esquema 1.26.51). En cada arranque interactivo se pregunta si quieres cambiarla; tienes 30 segundos para responder y el cambio se guarda en `config.local.json`. También puedes editar ese archivo directamente, o volver a ejecutar `npm run setup`.
+La versión inicial es **26.52** (protocolo 2193, con el esquema 1.26.51). En cada arranque interactivo, después de Microsoft, se eligen el destino y la versión; Enter conserva la última versión. También puedes editar ese archivo directamente, o volver a ejecutar `npm run setup`.
 
 En hosting no interactivo se conserva la versión configurada sin esperar respuesta. Si el panel sí permite entrada en consola, puedes definir `MFP_PROMPT_VERSION=1` para habilitar la pregunta. Las versiones no admitidas se rechazan; nunca se elige otra silenciosamente.
 
@@ -269,17 +264,17 @@ El proyecto solo incluye configuración genérica y reglas, no tus credenciales.
 
 ## 🎮 Consultas del estado del bot
 
-Escribe `@Nexus estado`, `@Nexus salud`, `@Nexus hambre`, `@Nexus ubicación`, `@Nexus inventario`, `@Nexus hora` o `@Nexus ayuda`. También funcionan en la consola local sin el prefijo. Las consultas están limitadas según los permisos de chat y no requieren Groq/OpenRouter. Si el juego todavía no ha enviado un dato, el bot lo indica; no inventa valores. La observación de inventario no implica recoger ni transferir objetos.
+Escribe `Nexus estado`, `Nexus salud`, `Nexus hambre`, `Nexus ubicación`, `Nexus inventario`, `Nexus hora` o `Nexus ayuda`. También funcionan en la consola local sin el prefijo. Las consultas están limitadas según los permisos de chat y no requieren Groq/OpenRouter. Si no hay una partida abierta, Nexus volverá a consultar cada 30 segundos sin reiniciar la sesión Microsoft. Ctrl+C cancela la espera. Si el juego todavía no ha enviado un dato, el bot lo indica; no inventa valores. La observación de inventario no implica recoger ni transferir objetos.
 
 ## 💬 Chat y memoria en Firebase
-Escribe `@Nexus hola`. Por defecto responde solo a tu gamertag y puedes habilitar otros interlocutores desde el asistente de configuración. Ignora mensajes generales y los propios para impedir bucles, y aplica límites locales para no saturar el chat. Solo envía los mensajes dirigidos al bot a los servicios de IA.
+Escribe `Nexus hola`. Todos los jugadores pueden invocarlo por Nexus; las acciones del propietario siguen protegidas. Ignora mensajes generales y los propios para impedir bucles, y aplica límites locales para no saturar el chat. Solo envía los mensajes dirigidos al bot a los servicios de IA.
 
 | Proveedor | Modelo | Función |
 |---|---|---|
 | Groq | `openai/gpt-oss-20b` | Principal, con la cuenta en plan Free confirmada |
 | OpenRouter | `openrouter/free` | Respaldo exclusivamente de modelos gratuitos |
 
-No activa cobros ni contrata servicios. Groq puede facturar si la cuenta fue configurada como Developer; usa únicamente el plan Free. OpenRouter solo utiliza su ruta gratuita. Los límites centralizados en Realtime Database son conservadores (Groq 8/min y 80/día; OpenRouter 10/min y 45/día). No se intenta un modelo de pago ni se envían claves a GitHub. Si se agotan ambas cuotas, el bot no inventa respuestas.
+No activa cobros ni contrata servicios. Groq puede facturar si la cuenta fue configurada como Developer; usa únicamente el plan Free. La consulta de modelos verifica la clave y el modelo sin generar texto, pero no demuestra cuál es el plan. OpenRouter solo utiliza su ruta gratuita. Los límites centralizados en Realtime Database son conservadores (Groq 8/min y 80/día; OpenRouter 10/min y 45/día). No se intenta un modelo de pago ni se envían claves a GitHub. Si se agotan ambas cuotas, el bot no inventa respuestas.
 
 La ventana de memoria es de hasta siete días y veinte mensajes por interlocutor y mundo. Los documentos se identifican por un hash, no por el nombre del jugador. Los mensajes expirados no se usan y se sustituyen al volver a conversar; no se habilitan eliminaciones TTL de pago. Las claves de IA permanecen en `.data/` en tu dispositivo, ignorado por Git; el contador de cuota se comparte mediante Realtime Database. Las respuestas del modelo son texto, nunca instrucciones ejecutables.
 
@@ -292,25 +287,25 @@ Con el bot dentro de un **mundo de prueba propio**, escribe estos mensajes (adap
 
 | Orden de chat | Qué intenta hacer |
 |---|---|
-| `@Nexus mírame` | Girar a la posición observada del propietario. |
-| `@Nexus sígueme` | Caminar despacio en terreno plano, con suelo completo y aire comprobados; detenerse a dos bloques, al perder la señal, daño, obstáculo o corrección. Máximo 30 segundos y cuatro bloques sin nueva posición del servidor. |
-| `@Nexus saluda` | Animación de brazo, sin atacar. |
-| `@Nexus tala` | Romper un tronco visible y alcanzable, con hacha o mano libre; espera confirmación. |
-| `@Nexus tala un árbol` | Hasta tres troncos alcanzables de la misma columna, uno después de otro; no promete talar toda la copa. |
-| `@Nexus mina` / `@Nexus mina 3 bloques` | Uno o hasta tres bloques de piedra/mineral visibles, eligiendo un pico compatible de la barra rápida. |
-| `@Nexus construye` / `@Nexus construye un muro` | Colocar uno o hasta tres bloques de material disponible sobre suelo conocido, con confirmación de inventario entre colocaciones; no crea objetos. |
-| `@Nexus quieto` | Cancela seguimiento y tareas de bloques; tiene prioridad incluso si la IA está respondiendo. |
-| `@Nexus comportamiento` | Estado de la tarea y causa de parada. |
+| `Nexus mírame` | Girar a la posición observada del propietario. |
+| `Nexus sígueme` | Caminar despacio en terreno plano, con suelo completo y aire comprobados; detenerse a dos bloques, al perder la señal, daño, obstáculo o corrección. Máximo 30 segundos y cuatro bloques sin nueva posición del servidor. |
+| `Nexus saluda` | Animación de brazo, sin atacar. |
+| `Nexus tala` | Romper un tronco visible y alcanzable, con hacha o mano libre; espera confirmación. |
+| `Nexus tala un árbol` | Hasta tres troncos alcanzables de la misma columna, uno después de otro; no promete talar toda la copa. |
+| `Nexus mina` / `Nexus mina 3 bloques` | Uno o hasta tres bloques de piedra/mineral visibles, eligiendo un pico compatible de la barra rápida. |
+| `Nexus construye` / `Nexus construye un muro` | Colocar uno o hasta tres bloques de material disponible sobre suelo conocido, con confirmación de inventario entre colocaciones; no crea objetos. |
+| `Nexus quieto` | Cancela seguimiento y tareas de bloques; tiene prioridad incluso si la IA está respondiendo. |
+| `Nexus comportamiento` | Estado de la tarea y causa de parada. |
 
 ### 🎯 Objetivos de recolección y navegación
 
-- `@Nexus consigue 64 stacks de madera` registra una meta de **4096 troncos**; `@Nexus consigue 16 troncos`, `@Nexus anda a la madera`, `@Nexus consigue 10 diamantes`, `@Nexus consigue 32 piedra` o `@Nexus consigue 8 hierro` fijan otras metas.
-- `@Nexus objetivo` consulta la cantidad real en inventario. `@Nexus reanuda objetivo` reanuda una meta pausada; `@Nexus cancela objetivo` o `@Nexus quieto` cancela.
+- `Nexus consigue 64 stacks de madera` registra una meta de **4096 troncos**; `Nexus consigue 16 troncos`, `Nexus anda a la madera`, `Nexus consigue 10 diamantes`, `Nexus consigue 32 piedra` o `Nexus consigue 8 hierro` fijan otras metas.
+- `Nexus objetivo` consulta la cantidad real en inventario. `Nexus reanuda objetivo` reanuda una meta pausada; `Nexus cancela objetivo` o `Nexus quieto` cancela.
 - El planificador solo cuenta objetos reales del inventario. Puede buscar bloques del recurso en subchunks conocidos, rodear obstáculos en terreno plano, intentar acercarse a objetos caídos cercanos al bloque trabajado y esperar inventario confirmado. Se pausa al quedar sin herramientas, espacio, terreno seguro, confirmaciones o después de cinco minutos. No fabrica objetos ni cuenta roturas como botín.
 - Una meta de 4096 troncos supera el espacio normal de un inventario de 36 ranuras (2304 unidades); el almacenamiento automático en cofres todavía está pendiente. El objetivo actual vive en la sesión y no se reanuda por sorpresa después de un reinicio.
-- `@Nexus coloca una mesa de crafteo` intenta colocar una que ya exista en su barra rápida. `@Nexus craftea un hacha`, `@Nexus receta de mesa de crafteo`, `@Nexus receta de pico` consultan los materiales del inventario y el plan de fabricación. El bot registra los IDs de recetas que anuncia el mundo, pero todavía no envía transacciones de fabricación.
-- `@Nexus en qué capa hay diamantes` ofrece una guía de altura basada en la generación moderna; `@Nexus busca en wiki Diamond Ore` hace una búsqueda explícita en la API pública de Minecraft Wiki sin clave ni historial privado. No es Google y no inventa resultados si la wiki no responde.
-- `@Nexus Chunk Base` ofrece el [mapa de semillas](https://www.chunkbase.com/apps/seed-map). En la configuración privada puedes indicar la semilla numérica de tu propio mundo; escribe `semilla` solo en la terminal local para consultarla. No se descubre la semilla oculta de un servidor ni se envía una semilla automáticamente. Las predicciones de estructuras requieren la versión y semilla correctas; aún no hay navegación autónoma a ellas.
+- `Nexus coloca una mesa de crafteo` intenta colocar una que ya exista en su barra rápida. `Nexus craftea un hacha`, `Nexus receta de mesa de crafteo`, `Nexus receta de pico` consultan los materiales del inventario y el plan de fabricación. El bot registra los IDs de recetas que anuncia el mundo, pero todavía no envía transacciones de fabricación.
+- `Nexus en qué capa hay diamantes` ofrece una guía de altura basada en la generación moderna; `Nexus busca en wiki Diamond Ore` hace una búsqueda explícita en la API pública de Minecraft Wiki sin clave ni historial privado. No es Google y no inventa resultados si la wiki no responde.
+- `Nexus Chunk Base` ofrece el [mapa de semillas](https://www.chunkbase.com/apps/seed-map). En la configuración privada puedes indicar la semilla numérica de tu propio mundo; escribe `semilla` solo en la terminal local para consultarla. No se descubre la semilla oculta de un servidor ni se envía una semilla automáticamente. Las predicciones de estructuras requieren la versión y semilla correctas; aún no hay navegación autónoma a ellas.
 
 El controlador conserva hasta 96 subchunks, acepta paletas de red sin caché e identificadores de bloque normales o hash. Solicita solo pequeñas regiones cercanas si faltan datos. Trata zonas desconocidas, líquidos, desniveles y obstáculos como no transitables. No simula teletransporte, vuelo, modo creativo, consumo de objetos ni botín. Los comandos de acción no gastan cuotas de IA.
 
@@ -331,3 +326,5 @@ Fuentes: [Firebase Admin](https://firebase.google.com/docs/admin/setup), [Firest
 - [airscro/mineflayer-for-bedrock](https://github.com/airscro/mineflayer-for-bedrock): referencia para recetas, físicas y navegación; es un proyecto experimental, no se ha integrado como dependencia.
 - [LiteLDev/bedboo](https://github.com/LiteLDev/bedboo): referencia para supervivencia y API tipo Mineflayer. Requiere un monorepositorio y parches; no se ha sustituido el transporte actual por esta biblioteca.
 - Los servidores directos que solo admiten señalización HTTP de Nethernet no se deben confundir con LAN ni mundos de amigos: [seguimiento de soporte en bedrock-protocol](https://github.com/PrismarineJS/bedrock-protocol/issues/830). Se conserva RakNet para servidores compatibles hasta verificar otra ruta en Bedrock real.
+
+> Firebase Admin puede emitir una advertencia de obsolescencia de Google Auth (fromJSON). Es de la dependencia instalada, no prueba un fallo de Firestore o RTDB. No se ocultan advertencias ni se reemplaza el SDK oficial por un cliente no probado.

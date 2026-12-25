@@ -5,6 +5,7 @@ const {Writable}=require('node:stream');
 const readline=require('node:readline/promises');
 const {root,checkConfig,DEFAULT_FIREBASE_PROJECT,defaultFirebaseUrl}=require('./config');
 const {DEFAULT_VERSION,assertSupported}=require('./versions');
+const {authenticateMicrosoft}=require('./microsoft');
 const {readObject,atomicWrite}=require('./local-store');
 const {parseServiceAccount,loadServiceAccount}=require('./credentials');
 async function ask(label,old=''){
@@ -79,20 +80,20 @@ function providerKeys(local,env=process.env){
  return {groq:key(env.GROQ_API_KEY)||key(local.groq),openrouter:key(env.OPENROUTER_API_KEY)||key(local.openrouter)};
 }
 async function configureProviders({config,secrets,env=process.env,askInput=ask,secretInput=secret,interactive=process.stdin.isTTY,edit=false,logger=console}){
- const next={...secrets};let free=config.groqFreePlanConfirmed===true;
+ const next={...secrets};let free=config.groqFreePlanConfirmed===true||(!Object.hasOwn(config,'groqFreePlanConfirmed')&&secrets.groqFreePlanConfirmed===true);
  if(!interactive)return {keys:providerKeys(next,env),secrets:next,free};
  const keys=providerKeys(next,env);
  // En el arranque normal no se repite el asistente: solo se piden datos de Groq que falten.
- if(edit||!keys.groq||!free){
-  free=/^(s|si|sí)$/i.test(await askInput('¿Tu cuenta Groq usa el plan Free, sin facturación? (s/n)',free?'s':'n'));
-  if(free&&!env.GROQ_API_KEY&&(edit||!keys.groq)){
-   const raw=(await secretInput('Clave API de Groq (gsk_...)')).trim();
-   if(raw){if(/\s/.test(raw)||raw.length>512)throw Error('La clave Groq tiene un formato inválido.');next.groq=raw;}
-  }
- }
- if(edit&&!env.OPENROUTER_API_KEY){
-  const raw=(await secretInput('Clave API gratuita de OpenRouter (opcional)')).trim();
+ if(!keys.groq){
+  logger.log('Groq: usa únicamente una clave del plan gratuito. Si ingresas una clave, confirmas que pertenece al plan Free. No se puede detectar facturación mediante la API.');
+  const raw=(await secretInput('Clave API de Groq (principal)')).trim();
+  if(raw){if(/\s/.test(raw)||raw.length>512)throw Error('La clave Groq tiene un formato inválido.');next.groq=raw;next.groqFreePlanConfirmed=true;free=true;}
+ }else if(free)logger.log('Groq: clave guardada; no se vuelve a pedir.');
+ else logger.log('Groq: clave guardada sin confirmación del plan gratuito. Se conserva desactivada hasta confirmar el plan en la configuración privada.');
+ if(edit&&!keys.openrouter&&!next.openrouterPrompted){
+  const raw=(await secretInput('OpenRouter — respaldo gratuito opcional (Enter para omitir)')).trim();
   if(raw){if(/\s/.test(raw)||raw.length>512)throw Error('La clave OpenRouter tiene un formato inválido.');next.openrouter=raw;}
+  next.openrouterPrompted=true;
  }
  const finalKeys=providerKeys(next,env);
  if(free&&!finalKeys.groq)logger.log('No se introdujo clave Groq. Se solicitará nuevamente en el próximo inicio interactivo.');
@@ -109,47 +110,45 @@ function normalizeConnection(value){
  const v=String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase();
  if(['1','friend','multijugador','amigos'].includes(v))return 'friend';
  if(['2','server','servidor','servidor bedrock'].includes(v))return 'server';
- if(['3','lan','red local'].includes(v))return 'lan';
  return null;
 }
 async function chooseConnection(previous='friend',askInput=ask,logger=console){
  const old=normalizeConnection(previous)||'friend';
- const index={friend:'1',server:'2',lan:'3'}[old];
- logger.log('¿Dónde jugará Nexus?\n  1. Friend — multijugador (mundo de un amigo en Xbox)\n  2. Server — servidor Minecraft Bedrock (IP y puerto)\n  3. LAN — mundo local, en el mismo dispositivo o red');
+ const index={friend:'1',server:'2'}[old];
+ logger.log('Paso 2 — ¿Dónde jugará Nexus?\n  1. Mundo multijugador (Friend)\n  2. Servidor Bedrock (Server)');
  for(;;){
-  const value=normalizeConnection(await askInput('Escribe 1, 2 o 3 y pulsa Enter',index));
+  const value=normalizeConnection(await askInput('Escribe 1 o 2 y pulsa Enter',index));
   if(value)return value;
-  logger.log('Opción no válida. Elige 1, 2 o 3.');
+  logger.log('Opción no válida. Elige 1 o 2.');
  }
 }
-async function setup(){
+async function selectDestination(previous={},askInput=ask,logger=console){
+ const connection=await chooseConnection(previous.connection,askInput,logger);
+ let serverHost='',serverPort=19132;
+ if(connection==='server'){
+  serverHost=await askInput('IP o dominio del servidor Bedrock',previous.serverHost||'');
+  serverPort=Number(await askInput('Puerto Bedrock',String(previous.serverPort||19132)));
+ }
+ const version=await askInput('Versión de Minecraft Bedrock (ej. 26.52)',previous.version||DEFAULT_VERSION);
+ // Friend descubre las partidas de la cuenta vinculada y permite elegir una después.
+ const result={connection,serverHost,serverPort,version,chatAccess:'mentions',friendHost:'',worldName:'',lanHost:'',lanPort:19132,lanTransport:'nethernet',worldSeed:connection==='friend'?(previous.worldSeed||''):'',autoReconnect:connection==='server'&&previous.autoReconnect===true};
+ const validated=checkConfig({...previous,...result});assertSupported(validated.version);
+ return {...result,version:validated.version};
+}
+async function setup({authflow,launching=false}={}){
  if(!process.stdin.isTTY)throw Error('Ejecuta npm run setup en una terminal interactiva.');
  const configFile=path.join(root,'config.local.json'),secretsFile=path.join(root,'.data','secrets.json');
  const previous=readObject(configFile);
  console.log('\nMINECRAFT FRIEND PLAYER — configuración local\n');
  console.log('La cuenta de Microsoft se vincula mediante el flujo oficial, nunca con contraseña aquí.');
- const connection=await chooseConnection(previous.connection);
- // Conserva el identificador antiguo para no perder la sesión Microsoft. En una instalación nueva no se pregunta.
  const account=previous.account||'nexus-bot';
- const owner=await ask('Tu gamertag de Minecraft (el nombre de TU jugador, no el del bot)',previous.owner||'');
- if(!owner)throw Error('Se necesita tu gamertag para seleccionar quién puede hablar con el bot.');
+ if(!authflow)authflow=await authenticateMicrosoft({account});
+ const destination=await selectDestination(previous);
+ const owner=previous.owner||await ask('Tu gamertag de Minecraft (propietario de los comandos; no el del bot)');
+ if(!owner)throw Error('Se necesita tu gamertag para seleccionar quién puede usar comandos de propietario.');
  const botAlias='Nexus';
- console.log('Nombre del asistente: Nexus. En Minecraft, escribe @Nexus para hablarle.');
- let friendHost='',worldName='',lanHost='',lanPort=19132,lanTransport='nethernet',serverHost='',serverPort=19132;
- if(connection==='friend'){
-  friendHost=await ask('¿Quién abrió el mundo? Escribe su gamertag (si eres tú, pulsa Enter)',previous.friendHost||owner);
-  worldName=await ask('Nombre del mundo (puedes dejarlo vacío para elegir al conectarte)',previous.worldName||'');
- }else if(connection==='lan'){
-  lanHost=await ask('IP local del anfitrión (mismo teléfono: 127.0.0.1)',previous.lanHost||'127.0.0.1');
-  lanTransport=(await ask('Transporte LAN: nethernet (Bedrock actual) o raknet (antiguo)',previous.lanTransport||'nethernet')).toLowerCase();
-  if(lanTransport==='raknet')lanPort=Number(await ask('Puerto LAN antiguo',String(previous.lanPort||19132)));
- }else if(connection==='server'){
-  serverHost=await ask('Dominio o IP del servidor autorizado (sin https://)',previous.serverHost||'');
-  serverPort=Number(await ask('Puerto Bedrock',String(previous.serverPort||19132)));
- }
- const version=await ask('Versión de Bedrock (ej. 26.52)',previous.version||DEFAULT_VERSION);
- const worldSeed=connection==='server'?'':await ask('Semilla de tu propio mundo (opcional; no se comparte)',previous.worldSeed||'');
- const everyone=(await ask('¿Permitir que otros jugadores lo invoquen por su nombre? (s/n)',previous.chatAccess==='mentions'?'s':'n')).toLowerCase()==='s';
+ console.log('Nombre del asistente: Nexus. En Minecraft, escribe Nexus seguido de tu mensaje para hablarle.');
+ console.log('Chat: todos los jugadores pueden invocar Nexus; las acciones de propietario siguen protegidas.');
  console.log('Los mensajes dirigidos al bot pueden enviarse a Groq/OpenRouter y guardar el contexto en tu Firestore privado. No se guarda el chat general. Usa tu cuenta del plan gratuito; no introduzcas claves de cuentas de pago.');
  const secrets=readObject(secretsFile);
  const provider=await configureProviders({config:previous,secrets,edit:true});
@@ -162,11 +161,10 @@ async function setup(){
  console.log('Firebase configurado: '+firebaseProjectId+' (Firestore y Realtime Database).');
  const firebase=await firebaseSetup({previous,projectId:firebaseProjectId});
  const firebaseCredentialPath=firebase.path,firebaseCredential=firebase.credential;
- const autoReconnect=(await ask('¿Reintentar conexión tras una caída temporal? (s/n)',previous.autoReconnect?'s':'n')).toLowerCase()==='s';
- const config={account,connection,friendHost,worldName,version,lanHost,lanPort,lanTransport,serverHost,serverPort,worldSeed,autoReconnect,owner,botAlias,chatAccess:everyone?'mentions':'owner',firebaseProjectId,firebaseCredentialPath,firebaseDatabaseUrl,groqFreePlanConfirmed:free};
+ const config={account,...destination,owner,botAlias,chatAccess:'mentions',firebaseProjectId,firebaseCredentialPath,firebaseDatabaseUrl,groqFreePlanConfirmed:free};
  const validated=checkConfig(config);assertSupported(validated.version);config.version=validated.version;if(firebaseCredential)atomicWrite(path.join(root,firebaseCredentialPath),firebaseCredential);atomicWrite(configFile,config);atomicWrite(secretsFile,provider.secrets);
- console.log('Configuración guardada de forma local. Ejecuta npm start para iniciar el bot.');
+ console.log(launching?'Configuración guardada. Continuando el inicio de Nexus.':'Configuración guardada. Ejecuta node start.js para iniciar Nexus.');
  return config;
 }
 if(require.main===module)setup().catch(e=>{console.error('Configuración cancelada: '+e.message);process.exitCode=1;});
-module.exports={setup,providerKeys,configureProviders,ensureStartupProviders,normalizeConnection,chooseConnection,secret,pasteFirebaseJson,firebaseSetup};
+module.exports={setup,providerKeys,configureProviders,ensureStartupProviders,normalizeConnection,chooseConnection,selectDestination,secret,pasteFirebaseJson,firebaseSetup};

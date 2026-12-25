@@ -9,6 +9,17 @@ function safeChat(value){
  if(s.startsWith('/'))s='Comentario: '+s.replace(/^\/+/,'');
  return Array.from(s).slice(0,180).join('');
 }
+async function checkGroqKey(key,{fetchImpl=fetch,logger=console}={}){
+ if(!key)return false;
+ try{
+  const response=await fetchImpl('https://api.groq.com/openai/v1/models',{method:'GET',redirect:'error',headers:{Authorization:'Bearer '+key},signal:AbortSignal.timeout(8000)});
+  if(!response.ok){logger.warn('Groq: la clave o el servicio no se pudieron verificar; no se usará Groq en este inicio.');return false;}
+  const data=await response.json();
+  if(!Array.isArray(data.data)||!data.data.some(model=>model.id===providers.groq.model)){logger.warn('Groq: el modelo gratuito configurado no está disponible.');return false;}
+  logger.info('Groq: clave y modelo disponibles. El plan de facturación no puede verificarse por API.');
+  return true;
+ }catch{logger.warn('Groq: verificación no disponible. Se conservará la clave para el siguiente inicio.');return false;}
+}
 function createAI({keys={},groqFreePlanConfirmed=false,quota,fetchImpl=fetch,logger=console,quotaTimeoutMs=8000}={}){
  async function ask(provider,messages,signal){
   const p=providers[provider],key=keys[provider];if(typeof key!=='string'||!key.trim())return null;
@@ -31,4 +42,4 @@ function createAI({keys={},groqFreePlanConfirmed=false,quota,fetchImpl=fetch,log
   return null;
  }};
 }
-module.exports={safeChat,createAI,providers};
+module.exports={safeChat,createAI,providers,checkGroqKey};

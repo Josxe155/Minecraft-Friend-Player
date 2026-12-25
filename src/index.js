@@ -3,10 +3,11 @@ const readline=require('node:readline');
 const fs=require('node:fs');
 const path=require('node:path');
 const {loadConfig,root}=require('./config');
-const {setup,ensureStartupProviders,providerKeys}=require('./setup');
+const {setup,ensureStartupProviders,providerKeys,selectDestination}=require('./setup');
+const {authenticateMicrosoft}=require('./microsoft');
 const {readObject,atomicWrite}=require('./local-store');
-const {askVersion,assertSupported}=require('./versions');
-const {createAI}=require('./ai');
+const {assertSupported}=require('./versions');
+const {createAI,checkGroqKey}=require('./ai');
 const {attachChat}=require('./game-chat');
 const {describeCommand}=require('./commands');
 const {actionFor}=require('./movement');
@@ -18,29 +19,31 @@ const {BedrockBot}=require('./bot');
 async function main(){
  const file=path.join(root,'config.local.json');
  const firstRun=!fs.existsSync(file);
- if(firstRun){
-  if(!process.stdin.isTTY)throw Error('Falta config.local.json. Copia config.example.json y configura tus datos en el panel privado antes de arrancar. En Termux, ejecuta npm run setup.');
-  await setup();
+ if(firstRun&&!process.stdin.isTTY)throw Error('Falta config.local.json. Configura el servidor en privado antes de arrancar.');
+ const previous=readObject(file);
+ const authflow=await authenticateMicrosoft({account:previous.account||'nexus-bot'});
+ if(firstRun)await setup({authflow,launching:true});
+ else if(process.stdin.isTTY){
+  // Una sola sesión, menú de destinos después de que Microsoft confirme la identidad.
+  const destination=await selectDestination(previous);
+  atomicWrite(file,{...previous,...destination});
  }
  let config=loadConfig();
- // Usuarios que ya configuraron Minecraft pueden agregar Groq sin repetir Firebase ni el mundo.
  const providers=firstRun?{keys:providerKeys(readObject(path.join(root,'.data','secrets.json')))}:await ensureStartupProviders(config);
  if(!firstRun)config=loadConfig();
- const chosen=firstRun?config.version:await askVersion(config.version);
- const protocol=assertSupported(chosen);
- if(chosen!==config.version){atomicWrite(file,{...readObject(file),version:chosen});config=loadConfig();}
- console.log('Bedrock seleccionado: '+chosen+' | esquema de biblioteca: '+protocol);
- fs.mkdirSync(config.profilesFolder,{recursive:true,mode:0o700});
- const bot=new BedrockBot(config);
- const keys=providers.keys;
+ const protocol=assertSupported(config.version);
+ console.log('Bedrock seleccionado: '+config.version+' | esquema de biblioteca: '+protocol);
+ const bot=new BedrockBot(config,{authflow});
+ const keys={...providers.keys};
+ if(config.groqFreePlanConfirmed&&keys.groq&&!await checkGroqKey(keys.groq))keys.groq='';
  const firebase=initFirebase(config);
  const health=attachRealtimeStatus(bot,firebase.realtime,config);
  let ai=null,memory=null;
  if(config.owner&&(keys.openrouter||(keys.groq&&config.groqFreePlanConfirmed))){
    ai=createAI({keys,groqFreePlanConfirmed:config.groqFreePlanConfirmed,quota:createRealtimeQuota(firebase.realtime,config.owner)});
    memory=createFirestoreMemory(firebase.firestore);
-   console.log('Memoria configurada para Cloud Firestore. La conexión se comprueba en la primera consulta.');
-   console.log('Chat IA disponible: invoca al bot con @'+config.botAlias+' en el mundo.');
+   console.log('Firebase: Firestore para memoria y Realtime Database para estado y cuotas. Se comprueban al usarlas.');
+   console.log('Chat IA disponible: escribe '+config.botAlias+' seguido de tu mensaje en el mundo.');
  }else console.log('Chat IA no configurado; puedes completar las claves gratuitas con npm run setup. Comandos de estado disponibles.');
  attachChat(bot,{config,ai,memory});
 
@@ -83,6 +86,11 @@ async function main(){
  });
  bot.on('disconnected',reason=>{
    if(stopping)return;
+   if(reason==='waiting-world'||(reason==='close'&&config.connection==='friend'&&!bot.closed)){
+    rl?.close();rl=null;
+    console.log('Nexus esperará 30 segundos y comprobará otra vez si el mundo está abierto. Ctrl+C para salir.');
+    timer=setTimeout(async()=>{try{await bot.start();}catch{console.warn('No se pudo comprobar el mundo.');void stop(true);}},30000);return;
+   }
    if(!config.autoReconnect||(config.connection==='lan'&&config.lanTransport==='raknet')||bot.closed||reason==='disconnect'||attempts>=3){void stop(reason==='error');return;}
    rl?.close();rl=null;
    const duration=Math.min(60000,10000*(2**attempts++));
