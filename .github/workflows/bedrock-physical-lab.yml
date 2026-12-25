@@ -1,0 +1,42 @@
+name: Official Bedrock 26.52 physical lab
+on:
+  push:
+    branches: [lab/bedrock-physical-26-52]
+permissions:
+  contents: read
+jobs:
+  bedrock:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install and verify dependencies
+        run: |
+          npm ci --ignore-scripts --omit=optional --no-fund
+          npm test
+      - name: Download official Bedrock Dedicated Server 1.26.52.3
+        run: |
+          mkdir -p "$RUNNER_TEMP/bds"
+          curl --fail --location --retry 2 --max-time 120 -o "$RUNNER_TEMP/bds.zip" https://www.minecraft.net/bedrockdedicatedserver/bin-linux/bedrock-server-1.26.52.3.zip
+          unzip -q "$RUNNER_TEMP/bds.zip" -d "$RUNNER_TEMP/bds"
+          chmod +x "$RUNNER_TEMP/bds/bedrock_server"
+          python3 - <<'PY'
+          import os,pathlib
+          p=pathlib.Path(os.environ['RUNNER_TEMP'])/'bds'/'server.properties'
+          cfg={'server-name':'MFP Local Lab','online-mode':'false','allow-list':'false','transport':'nethernet','server-port':'25132','server-portv6':'25133','enable-lan-visibility':'true','view-distance':'6','tick-distance':'4','max-players':'2','level-name':'MFP Lab','server-ip':'127.0.0.1','server-udp-ports':'127.0.0.1:25134:25134','content-log-console-output-enabled':'true'}
+          lines=[]
+          for l in p.read_text().splitlines():
+              key=l.split('=',1)[0]
+              if key in cfg: l=key+'='+cfg.pop(key)
+              lines.append(l)
+          p.write_text('\n'.join(lines+[k+'='+v for k,v in cfg.items()])+'\n')
+          PY
+      - name: Actual Bedrock login and spawn via HTTP and WebRTC
+        run: BDS_PATH="$RUNNER_TEMP/bds" MFP_LAB_LOOPBACK=1 node scripts/lab-bedrock.js
+      - name: Official server log
+        if: always()
+        run: |
+          if test -f "$RUNNER_TEMP/bds/mfp-physical-server.log"; then tail -60 "$RUNNER_TEMP/bds/mfp-physical-server.log"; fi
