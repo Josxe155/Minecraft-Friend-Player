@@ -61,7 +61,14 @@ git clone https://github.com/Josxe155/Minecraft-Friend-Player.git
 node "$HOME/Minecraft-Friend-Player/start.js"
 ```
 
-El iniciador instala automáticamente las dependencias de manera segura si faltan o han cambiado, abre el asistente de configuración en el primer inicio y luego arranca el bot. Si ya clonaste, omite `git clone`. Para reconfigurar, añade `--setup` al comando; para instalar sin iniciar, añade `--install`. Si clonaste el proyecto en otro lugar, usa la ruta real de `start.js`. Git no ejecuta automáticamente código al clonar, por lo que se necesita ese único comando después.
+El iniciador instala automáticamente las dependencias de manera segura si faltan o han cambiado, abre el asistente de configuración en el primer inicio y luego arranca el bot. Si ya clonaste, actualiza sin entrar a la carpeta:
+
+```sh
+git -C ~/Minecraft-Friend-Player pull --ff-only
+node ~/Minecraft-Friend-Player/start.js
+```
+
+En PowerShell, usa `git -C "$HOME/Minecraft-Friend-Player" pull --ff-only` y el comando de arranque para Windows mostrado arriba. Para reconfigurar, añade `--setup` al comando; para instalar sin iniciar, añade `--install`. Si clonaste el proyecto en otro lugar, usa la ruta real de `start.js`. Git no ejecuta automáticamente código al clonar, por lo que se necesita ese único comando después.
 
 ### 📱 A. Android con Termux
 
@@ -188,7 +195,14 @@ Ejecuta `npm run setup` en Termux, Windows o Linux. También se abre automática
 - **ADC:** usa las credenciales predeterminadas de Google del entorno.
 - **Conservar:** mantiene una configuración anterior.
 
-No te pedirá la contraseña de Microsoft. No compartas claves por chat ni las escribas en los comandos del terminal. Se guardan en archivos locales ignorados por Git.
+#### 🔐 Vincular la cuenta Microsoft del bot
+
+- En la pregunta del alias local, escribe `nexus-bot` (o el nombre que prefieras). Ese alias solo identifica la sesión guardada en el dispositivo; no es un correo ni una contraseña.
+- Una vez terminada la configuración de Firebase, el bot abrirá el flujo oficial de autenticación Microsoft cuando necesite vincular la cuenta. Abre el enlace que muestre la consola, introduce el código de dispositivo y elige la cuenta Microsoft/Xbox del bot, distinta de la que utiliza el anfitrión en Minecraft.
+- El bot conserva su sesión en `.data/auth/`, dentro de la instalación local. Al actualizar con `git pull` se conserva esa carpeta; en una instalación nueva tendrás que vincular la cuenta nuevamente.
+- No te pedirá la contraseña de Microsoft en Termux: introdúcela únicamente en el sitio oficial de Microsoft si es necesario. No publiques correos privados, contraseñas, códigos de vinculación ni sesiones en GitHub.
+
+Las claves de Firebase y de IA se guardan en archivos locales ignorados por Git. No las compartas por chat ni las escribas en los comandos del terminal.
 
 ### Primer inicio y prueba de partida
 
