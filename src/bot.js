@@ -8,8 +8,19 @@ const {Companion}=require('./movement');
 const {GoalDirector}=require('./goals');
 const {RecipeBook}=require('./knowledge');
 
-function optionsFor(config,{choose=chooseInteractively,onWorldSelected=()=>{},lanAdvertisement}={}){
- const base={username:config.account,offline:false,profilesFolder:config.profilesFolder,viewDistance:4,raknetBackend:'jsp-raknet',nethernet:{webrtcBackend:'werift'},...(config.version?{version:protocolVersionFor(config.version)}:{})};
+function showMicrosoftCode(data,logger=console){
+ const raw=String(data?.user_code||'').trim();
+ if(!/^[A-Z0-9-]{4,32}$/i.test(raw)){logger.warn('Microsoft no entregó un código de vinculación válido.');return;}
+ let url='https://www.microsoft.com/link';
+ try{
+  const u=new URL(data.verification_uri);
+  if(u.protocol==='https:'&&/(^|\.)(microsoft\.com|microsoftonline\.com|live\.com)$/.test(u.hostname)&&!u.username&&!u.password)url=u.origin+u.pathname;
+ }catch{}
+ logger.info('Microsoft/Xbox: abre '+url+' en tu navegador e introduce el código '+raw+'.');
+ logger.info('Inicia sesión con TU cuenta Microsoft del bot que ya tiene Minecraft, distinta del jugador anfitrión. No escribas contraseñas en Termux. Se guardará la sesión localmente.');
+}
+function optionsFor(config,{choose=chooseInteractively,onWorldSelected=()=>{},lanAdvertisement,logger=console}={}){
+ const base={username:config.account,offline:false,onMsaCode:data=>showMicrosoftCode(data,logger),profilesFolder:config.profilesFolder,viewDistance:4,raknetBackend:'jsp-raknet',nethernet:{webrtcBackend:'werift'},...(config.version?{version:protocolVersionFor(config.version)}:{})};
  if(config.connection==='friend')return {...base,world:{pickSession:async list=>{const selected=await selectWorld(list,{friendHost:config.friendHost,worldName:config.worldName,version:config.version,choose});onWorldSelected(selected);return selected;}}};
  if(config.connection==='server')return {...base,nethernet:undefined,transport:'raknet',host:config.serverHost,port:config.serverPort,skipPing:true};
  if(config.lanTransport==='raknet')return {...base,nethernet:undefined,transport:'raknet',host:config.lanHost,port:config.lanPort,skipPing:true};
@@ -47,7 +58,7 @@ class BedrockBot extends EventEmitter {
  open(gen,lanAdvertisement){
   this.phase='connecting';
   const factory=this.createClient||require('bedrock-protocol').createClient;
-  const client=factory(optionsFor(this.config,{choose:this.choose,lanAdvertisement,onWorldSelected:s=>{if(this.generation!==gen||this.closed)return;const p=s.customProperties||{};const host=String(p.hostName||''),world=String(p.worldName||'');this.worldIdentity='friend:'+(host.includes('|')||world.includes('|')?JSON.stringify([host,world]):host+'|'+world);}}));
+  const client=factory(optionsFor(this.config,{choose:this.choose,lanAdvertisement,logger:this.logger,onWorldSelected:s=>{if(this.generation!==gen||this.closed)return;const p=s.customProperties||{};const host=String(p.hostName||''),world=String(p.worldName||'');this.worldIdentity='friend:'+(host.includes('|')||world.includes('|')?JSON.stringify([host,world]):host+'|'+world);}}));
   client.viewDistance=4;
   this.client=client;this.companion.attach(client);const current=()=>this.client===client&&this.generation===gen;
   const finish=reason=>{
@@ -75,4 +86,4 @@ class BedrockBot extends EventEmitter {
  }
  status(){return {connected:!!this.client&&this.life.spawned,phase:this.phase,...this.life.snapshot(),companion:this.companion.status(),goal:this.goals.status()};}
 }
-module.exports={BedrockBot,optionsFor};
+module.exports={BedrockBot,optionsFor,showMicrosoftCode};

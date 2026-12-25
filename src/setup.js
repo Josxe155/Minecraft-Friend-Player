@@ -1,8 +1,6 @@
 'use strict';
 const fs=require('node:fs');
 const path=require('node:path');
-const os=require('node:os');
-const {spawnSync}=require('node:child_process');
 const {Writable}=require('node:stream');
 const readline=require('node:readline/promises');
 const {root,checkConfig,DEFAULT_FIREBASE_PROJECT,defaultFirebaseUrl}=require('./config');
@@ -31,7 +29,7 @@ async function secret(label){
  }
 }
 async function pasteFirebaseJson(label){
- process.stdout.write(label+'\nPega el JSON completo, incluso si tiene varias líneas, y pulsa Enter. No se mostrará la clave.\n');
+ process.stdout.write(label+'\nPega el contenido del JSON directamente (una o varias líneas) y pulsa Enter. No se mostrará la clave. Escribe cancelar para salir.\n');
  const sink=new Writable({write(_chunk,_enc,done){done();}});
  const io=require('node:readline').createInterface({input:process.stdin,output:sink,terminal:true,historySize:0});
  return new Promise((resolve,reject)=>{
@@ -44,6 +42,7 @@ async function pasteFirebaseJson(label){
   io.on('line',line=>{
    if(line.trim().toLowerCase()==='cancelar')return finish(Error('Importación cancelada.'));
    raw+=line+'\n';
+   if(raw.trim()&&!raw.trimStart().startsWith('{'))return finish(Error('Pega el contenido del JSON, que debe comenzar con {, no una ruta ni el nombre del archivo.'));
    if(raw.length>65536)return finish(Error('El JSON supera el tamaño esperado.'));
    try{JSON.parse(raw);return finish(null,raw);}catch{}
    if(raw.trim().endsWith('}'))return finish(Error('El JSON no es válido. Copia el contenido completo e inténtalo nuevamente.'));
@@ -53,63 +52,26 @@ async function pasteFirebaseJson(label){
   io.on('close',()=>finish(Error('Importación interrumpida.')));
  });
 }
-function credentialCandidates(projectId,{home=os.homedir(),base=root,env=process.env}={}){
- const dirs=[path.join(home,'storage','downloads'),path.join(home,'Downloads'),path.join(home,'Descargas'),base,path.join(base,'.data')];
- if(env.OneDrive)dirs.push(path.join(env.OneDrive,'Downloads'));
- const names=new Set(['firebase-credentials.json','firebase-admin.json','service-account.json']);
- const exact=new RegExp('^'+projectId.replace(/[.*+?^$\{\}()|[\]\\]/g,'\\$&')+'-firebase-adminsdk-.*\\.json$','i');
- const found=[],seen=new Set();
- for(const dir of dirs){
-  let entries;try{entries=fs.readdirSync(dir,{withFileTypes:true});}catch{continue;}
-  for(const entry of entries){
-   if(!entry.isFile()||(!names.has(entry.name.toLowerCase())&&!exact.test(entry.name)))continue;
-   const file=path.join(dir,entry.name);
-   let real;try{real=fs.realpathSync(file);if(fs.statSync(real).size>65536)continue;}catch{continue;}
-   if(seen.has(real))continue;seen.add(real);
-   try{const credential=loadServiceAccount(real,base,projectId);found.push({file,credential,name:entry.name});}catch{}
-  }
- }
- return found;
-}
-async function firebaseSetup({previous,projectId,base=root,env=process.env,askInput=ask,secretInput=pasteFirebaseJson,logger=console,discover=credentialCandidates,grantStorage=()=>spawnSync('termux-setup-storage',[],{stdio:'inherit'}),android=process.platform==='android'||!!process.env.TERMUX_VERSION}){
+async function firebaseSetup({previous,projectId,base=root,env=process.env,secretInput=pasteFirebaseJson,logger=console}){
  const local='.data/firebase-credentials.json';
  const current=previous.firebaseCredentialPath||local;
  try{
   const credential=loadServiceAccount(current,base,projectId);
-  logger.log('Firebase: credenciales privadas encontradas; se conservarán.');
+  logger.log('Firebase: credenciales guardadas; no tienes que pegarlas otra vez.');
   return {path:local,credential};
  }catch{}
  if(env.GOOGLE_APPLICATION_CREDENTIALS){
   const credential=loadServiceAccount(env.GOOGLE_APPLICATION_CREDENTIALS,base,projectId);
-  logger.log('Firebase: credenciales del entorno encontradas.');
+  logger.log('Firebase: credenciales privadas del entorno encontradas.');
   return {path:local,credential};
  }
- logger.log('Firebase: descarga la clave JSON de una cuenta de servicio del proyecto '+projectId+' en Descargas. No tienes que escribir ninguna ruta.');
+ logger.log('Firebase: abre el JSON de la cuenta de servicio de '+projectId+' y copia TODO su contenido. No copies el nombre del archivo ni escribas una ruta.');
  for(;;){
-  const files=discover(projectId,{base,env});
-  if(files.length){
-   logger.log('Archivos de Firebase encontrados:');
-   files.forEach((f,i)=>logger.log('  '+(i+1)+'. '+f.name.replace(/[\x00-\x1f\x7f]/g,'?')));
-   const choice=await askInput('Elige el número del archivo (Enter usa el primero)','1');
-   if(/^\d+$/.test(choice)&&files[Number(choice)-1])return {path:local,credential:files[Number(choice)-1].credential};
-   logger.log('Selecciona un número de la lista.');
-   continue;
-  }
-  logger.log('No se encontró un JSON válido del proyecto en Descargas.');
-  if(android)logger.log('  1. Dar permiso de almacenamiento a Termux y volver a buscar');
-  else logger.log('  1. Volver a buscar en Descargas');
-  logger.log('  2. Pegar el JSON completo (una o varias líneas, entrada oculta)\n  3. Usar credenciales de Google ya configuradas (ADC)\n  4. Salir y continuar después');
-  const option=await askInput('Elige una opción','1');
-  if(option==='1'){
-   if(android){const result=grantStorage();if(result?.error)logger.log('No se pudo abrir el permiso; ejecuta termux-setup-storage y acepta el acceso.');}
-   continue;
-  }
-  if(option==='2'){
-   try{return {path:local,credential:parseServiceAccount(await secretInput('Pega el JSON de la cuenta de servicio'),projectId)};}catch(error){logger.log(error.message);continue;}
-  }
-  if(option==='3')return {path:'',credential:null};
-  if(option==='4')throw Error('Firebase pendiente. Descarga el JSON y vuelve a iniciar el asistente. Tu clave Groq ya se conserva.');
-  logger.log('Opción no válida.');
+  let raw;
+  try{raw=await secretInput('Pega aquí el texto JSON de Firebase');}
+  catch(error){if(/cancelada|interrumpida/i.test(error.message))throw Error('Firebase pendiente. Vuelve a iniciar cuando tengas el texto JSON. Tu clave Groq se conserva.');logger.log(error.message);continue;}
+  try{return {path:local,credential:parseServiceAccount(raw,projectId)};}
+  catch(error){logger.log(error.message+' Intenta pegar el JSON completo de nuevo, o escribe cancelar.');}
  }
 }
 function providerKeys(local,env=process.env){
@@ -207,4 +169,4 @@ async function setup(){
  return config;
 }
 if(require.main===module)setup().catch(e=>{console.error('Configuración cancelada: '+e.message);process.exitCode=1;});
-module.exports={setup,providerKeys,configureProviders,ensureStartupProviders,normalizeConnection,chooseConnection,secret,pasteFirebaseJson,credentialCandidates,firebaseSetup};
+module.exports={setup,providerKeys,configureProviders,ensureStartupProviders,normalizeConnection,chooseConnection,secret,pasteFirebaseJson,firebaseSetup};

@@ -62,28 +62,26 @@ test('menú de conexión acepta números y nombres, vuelve a preguntar ante erro
  assert.match(messages[0],/Friend.*multijugador/);assert.match(messages[1],/no válida/);
 });
 
-test('detecta JSON descargado del proyecto correcto sin pedir rutas y copia credenciales',async()=>{
- const {credentialCandidates,firebaseSetup}=require('../src/setup');
- const {generateKeyPairSync}=require('node:crypto');
- const dir=fs.mkdtempSync(path.join(os.tmpdir(),'mfp-download-'));
- try{
-  const downloads=path.join(dir,'Downloads');fs.mkdirSync(downloads);
-  const {privateKey}=generateKeyPairSync('rsa',{modulusLength:2048,privateKeyEncoding:{type:'pkcs8',format:'pem'},publicKeyEncoding:{type:'spki',format:'pem'}});
-  const credential={type:'service_account',project_id:DEFAULT_FIREBASE_PROJECT,client_email:'bot@example.invalid',private_key:privateKey};
-  fs.writeFileSync(path.join(downloads,DEFAULT_FIREBASE_PROJECT+'-firebase-adminsdk-demo.json'),JSON.stringify(credential));
-  fs.writeFileSync(path.join(downloads,'service-account.json'),JSON.stringify({...credential,project_id:'otro-proyecto'}));
-  fs.writeFileSync(path.join(downloads,'otra-cosa.json'),JSON.stringify(credential));
-  const found=credentialCandidates(DEFAULT_FIREBASE_PROJECT,{home:dir,base:dir,env:{}});
-  assert.equal(found.length,1);
-  const result=await firebaseSetup({previous:{},projectId:DEFAULT_FIREBASE_PROJECT,base:dir,env:{},android:false,discover:()=>found,askInput:async()=> '1',secretInput:noPrompt,logger});
-  assert.equal(result.path,'.data/firebase-credentials.json');
-  assert.equal(result.credential.project_id,DEFAULT_FIREBASE_PROJECT);
- }finally{fs.rmSync(dir,{recursive:true,force:true});}
-});
-test('permiso de Termux y reintento del archivo no obligan a repetir todo el asistente',async()=>{
+test('importación directa de JSON de Firebase sin preguntas de archivo ni rutas',async()=>{
  const {firebaseSetup}=require('../src/setup');
- const credential={type:'service_account',project_id:DEFAULT_FIREBASE_PROJECT};
- let tries=0,grants=0;
- const result=await firebaseSetup({previous:{},projectId:DEFAULT_FIREBASE_PROJECT,base:'/no-such-mfp',env:{},android:true,discover:()=>++tries===1?[]:[{name:'archivo.json',credential}],askInput:async()=> '1',grantStorage:()=>{grants++;return {status:0};},logger});
- assert.equal(grants,1);assert.equal(result.credential,credential);
+ const {generateKeyPairSync}=require('node:crypto');
+ const {privateKey}=generateKeyPairSync('rsa',{modulusLength:2048,privateKeyEncoding:{type:'pkcs8',format:'pem'},publicKeyEncoding:{type:'spki',format:'pem'}});
+ const credential={type:'service_account',project_id:DEFAULT_FIREBASE_PROJECT,client_email:'bot@example.invalid',private_key:privateKey};
+ for(const text of [JSON.stringify(credential),JSON.stringify(credential,null,2)]){
+  let attempts=0;
+  const result=await firebaseSetup({previous:{},projectId:DEFAULT_FIREBASE_PROJECT,base:'/no-such-mfp',env:{},secretInput:async()=>++attempts===1?'incorrecto':text,logger});
+  assert.equal(attempts,2);
+  assert.equal(result.path,'.data/firebase-credentials.json');
+  assert.deepEqual(result.credential,credential);
+ }
+});
+test('código Microsoft oficial de la cuenta existente se muestra localmente en español',()=>{
+ const {showMicrosoftCode}=require('../src/bot');const lines=[];
+ const log={info:x=>lines.push(x),warn:x=>lines.push(x)};
+ showMicrosoftCode({user_code:'TEST-1234',verification_uri:'https://www.microsoft.com/link'},log);
+ assert.match(lines[0],/https:\/\/www\.microsoft\.com\/link.*TEST-1234/);
+ assert.match(lines[1],/cuenta Microsoft del bot que ya tiene Minecraft/);
+ lines.length=0;
+ showMicrosoftCode({user_code:'TEST-1234',verification_uri:'https://example.invalid/phishing'},log);
+ assert.doesNotMatch(lines.join(' '),/example.invalid/);
 });

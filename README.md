@@ -193,14 +193,13 @@ Ejecuta `npm run setup` en Termux, Windows o Linux. También se abre automática
 | Groq Free | Confirma `s` solo si tu cuenta usa el plan gratuito, sin facturación. Luego aparece una entrada oculta para la clave. |
 | ID de Firebase | Automático: `minecraft-friend-player`. No se pregunta en la consola. |
 | URL de RTDB | Automática: `https://minecraft-friend-player-default-rtdb.firebaseio.com/`. |
-| Credenciales Firebase | Elige el JSON encontrado en Descargas o pégalo completo. No escribas ninguna ruta. |
+| Credenciales Firebase | Pega todo el texto del JSON directamente cuando te lo pida. No hay rutas ni opciones de archivos. |
 | Claves de IA | Pega las claves privadas en las preguntas de la terminal local. No se muestran al escribir. |
 | Reconexión | `s` solo si quieres reintentos limitados y configuraste anfitrión y mundo exactos. |
 
-1. Abre [Cuentas de servicio de Firebase](https://console.firebase.google.com/project/minecraft-friend-player/settings/serviceaccounts/adminsdk), elige **Generar nueva clave privada** y descarga el JSON en Descargas.
-2. En el asistente, elige **1** si necesitas otorgar permiso de almacenamiento a Termux. Acepta el permiso de Android. Si ya tienes el archivo descargado, el asistente lo detectará automáticamente y podrás elegirlo por número.
-3. Si prefieres copiar el contenido del archivo, elige **2**, pega el JSON completo (una o varias líneas) directamente en la consola y pulsa Enter. Se guardará automáticamente en `.data/firebase-credentials.json`, sin mostrar la clave, sin subirla a GitHub y sin escribir ninguna ruta.
-4. La opción **3** solo sirve si el entorno ya tiene credenciales de Google configuradas. Para usar otro proyecto, especifica su ID y URL en tu configuración privada; no se sustituirán los datos de un proyecto existente.
+1. Abre [Cuentas de servicio de Firebase](https://console.firebase.google.com/project/minecraft-friend-player/settings/serviceaccounts/adminsdk), elige **Generar nueva clave privada** y abre el JSON con un editor de texto privado.
+2. Copia el contenido completo del JSON, desde `{` hasta `}`. No copies el nombre del archivo ni la ruta.
+3. Cuando el asistente diga **Pega aquí el texto JSON de Firebase**, pega directamente el contenido. Puede estar en una sola línea o en varias. Pulsa Enter. El bot lo valida y lo guarda automáticamente en su carpeta privada; no se imprime ni llega a GitHub. Si ya se configuró Firebase, no lo preguntará de nuevo. No necesitas Termux:API ni darle acceso a Descargas para este procedimiento.
 
 En las claves de IA verás asteriscos al escribir o pegar. Pulsa Enter después de pegar. En Termux, mantén pulsada la pantalla y elige Pegar. El contenido real no se imprime.
 - **Conservar:** mantiene una configuración anterior.
@@ -264,7 +263,7 @@ Detén el bot antes de actualizar. Mantén `config.local.json` y `.data/` para c
 1. Crea un proyecto Firebase con plan **Spark**. No necesitas registrar una app web ni Android para el SDK de servidor.
 2. Crea **Cloud Firestore Standard** en modo de producción y **Realtime Database** en modo bloqueado. Conserva las reglas de cliente cerradas como en `firestore.rules` y `database.rules.json`.
 3. En tu entorno de confianza, utiliza credenciales predeterminadas de Google (ADC) o, si trabajas en Termux, una cuenta de servicio dedicada con permisos mínimos de Firestore (por ejemplo, Cloud Datastore User y permisos limitados de Realtime Database; evita Owner/Editor). Guarda su JSON fuera del repositorio, en una carpeta privada, no lo pegues en chats.
-4. Ejecuta `npm run setup`. El proyecto Minecraft Friend Player y su URL de Realtime Database ya vienen preconfigurados. El asistente detecta el JSON en Descargas o permite pegarlo de forma privada. O establece `GOOGLE_APPLICATION_CREDENTIALS` en tu terminal local. El SDK Admin funciona mediante IAM: no abras el acceso público en las reglas. No se necesita habilitar Analytics, Hosting, Storage ni facturación.
+4. Ejecuta `npm run setup`. El proyecto Minecraft Friend Player y su URL de Realtime Database ya vienen preconfigurados. El asistente acepta el contenido del JSON copiado directamente de forma privada. O establece `GOOGLE_APPLICATION_CREDENTIALS` en tu terminal local. El SDK Admin funciona mediante IAM: no abras el acceso público en las reglas. No se necesita habilitar Analytics, Hosting, Storage ni facturación.
 
 El proyecto solo incluye configuración genérica y reglas, no tus credenciales. Firestore conserva la memoria por jugador y mundo. Realtime Database mantiene el estado de conexión y salud, un latido cada cinco minutos y las reservas atómicas del límite gratuito de IA. Si Firebase no puede leer la memoria o reservar cuota, el bot no ejecutará la consulta de IA sin ese control.
 
@@ -324,3 +323,11 @@ Referencias de conocimiento: [Mojang — generación de minerales](https://www.m
 Referencias de movimiento y bloques: [Mojang — Player Movement Overview](https://github.com/Mojang/bedrock-protocol-docs/blob/main/additional_docs/PlayerMovementOverview.md), [esquemas de Bedrock de Minecraft Data](https://github.com/PrismarineJS/minecraft-data), [Prismarine Registry](https://github.com/PrismarineJS/prismarine-registry), [codificación de paletas de Dragonfly](https://github.com/df-mc/dragonfly/blob/master/server/world/chunk/encoding.go).
 
 Fuentes: [Firebase Admin](https://firebase.google.com/docs/admin/setup), [Firestore producción](https://firebase.google.com/docs/firestore/quickstart-server), [Groq Free y límites](https://console.groq.com/docs/rate-limits), [OpenRouter Free](https://openrouter.ai/openrouter/free), [bedrock-protocol](https://github.com/PrismarineJS/bedrock-protocol/blob/master/docs/API.md#nethernet-transport), [mundos de amigos Bedrock](https://help.minecraft.net/hc/en-us/articles/24122512131213), [Termux Node.js](https://github.com/termux/termux-packages/tree/master/packages/nodejs-lts).
+
+
+### Referencias técnicas de conexión y autonomía
+
+- [PrismarineJS/bedrock-protocol](https://github.com/PrismarineJS/bedrock-protocol/blob/master/docs/API.md): API de clientes, mundos de amigos mediante Xbox, Nethernet LAN y RakNet. El módulo se mantiene como base multiplataforma; se usa el flujo de autenticación Microsoft oficial y JavaScript para evitar dependencias nativas.
+- [airscro/mineflayer-for-bedrock](https://github.com/airscro/mineflayer-for-bedrock): referencia para recetas, físicas y navegación; es un proyecto experimental, no se ha integrado como dependencia.
+- [LiteLDev/bedboo](https://github.com/LiteLDev/bedboo): referencia para supervivencia y API tipo Mineflayer. Requiere un monorepositorio y parches; no se ha sustituido el transporte actual por esta biblioteca.
+- Los servidores directos que solo admiten señalización HTTP de Nethernet no se deben confundir con LAN ni mundos de amigos: [seguimiento de soporte en bedrock-protocol](https://github.com/PrismarineJS/bedrock-protocol/issues/830). Se conserva RakNet para servidores compatibles hasta verificar otra ruta en Bedrock real.
