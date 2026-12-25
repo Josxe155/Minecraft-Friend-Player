@@ -20,17 +20,51 @@ function createFirestoreMemory(db,{now=()=>Date.now()}={}){
   }
  };
 }
+// A validated service-account key only, using Google's type-specific JWT
+// constructor rather than Firebase Admin's deprecated generic fromJSON path.
+const firebaseClients=new WeakMap();
+function createFirebaseAuth(serviceAccount,{JWT,GoogleAuth} = require('google-auth-library')){
+ const jwt=new JWT({
+  email:serviceAccount.client_email,
+  key:serviceAccount.private_key,
+  scopes:[
+   'https://www.googleapis.com/auth/cloud-platform',
+   'https://www.googleapis.com/auth/firebase.database',
+   'https://www.googleapis.com/auth/userinfo.email'
+  ]
+ });
+ const auth=new GoogleAuth({authClient:jwt,projectId:serviceAccount.project_id});
+ const credential={
+  async getAccessToken(){
+   const {token}=await jwt.getAccessToken();
+   const expires=Math.floor((Number(jwt.credentials.expiry_date)-Date.now())/1000);
+   if(typeof token!=='string'||!token||!Number.isFinite(expires)||expires<=0)throw Error('Firebase no pudo renovar la autorización de la cuenta de servicio.');
+   return {access_token:token,expires_in:expires};
+  }
+ };
+ return {auth,credential};
+}
 function initFirebase(config,env=process.env){
- if(!config.firebaseProjectId||!config.firebaseDatabaseUrl)throw Error('Configura el ID del proyecto y URL de Realtime Database con npm run setup.');
- const {initializeApp,applicationDefault,cert,getApps}=require('firebase-admin/app');
- const {getFirestore}=require('firebase-admin/firestore');
- const credentials=config.firebaseCredentialPath&&!env.GOOGLE_APPLICATION_CREDENTIALS
-  ?cert(loadServiceAccount(config.firebaseCredentialPath,root,config.firebaseProjectId))
-  :applicationDefault();
- const app=getApps().find(x=>x.name==='mfp')||initializeApp({projectId:config.firebaseProjectId,databaseURL:config.firebaseDatabaseUrl,credential:credentials},'mfp');
- const db=getFirestore(app);db.settings({preferRest:true});
+ if(!config.firebaseProjectId||!config.firebaseDatabaseUrl)throw Error('Configura Firebase con npm run setup.');
+ const {initializeApp,applicationDefault,getApps}=require('firebase-admin/app');
  const {getDatabase}=require('firebase-admin/database');
- return {firestore:db,realtime:getDatabase(app),app};
+ const existing=getApps().find(x=>x.name==='mfp');
+ if(existing){
+  const initialized=firebaseClients.get(existing);
+  if(initialized&&existing.options.projectId===config.firebaseProjectId&&existing.options.databaseURL===config.firebaseDatabaseUrl)return initialized;
+  throw Error('Firebase ya está inicializado con otra configuración.');
+ }
+ const file=env.GOOGLE_APPLICATION_CREDENTIALS||config.firebaseCredentialPath;
+ const explicit=file?createFirebaseAuth(loadServiceAccount(file,root,config.firebaseProjectId)):null;
+ const app=initializeApp({projectId:config.firebaseProjectId,databaseURL:config.firebaseDatabaseUrl,credential:explicit?explicit.credential:applicationDefault()},'mfp');
+ // Firebase Admin's Firestore factory only supports its own cert/ADC types.
+ // Use the official Cloud Firestore client and its GoogleAuth option instead.
+ const db=explicit
+  ?new (require('@google-cloud/firestore').Firestore)({projectId:config.firebaseProjectId,preferRest:true,auth:explicit.auth})
+  :require('firebase-admin/firestore').initializeFirestore(app,{preferRest:true});
+ const result={firestore:db,realtime:getDatabase(app),app};
+ firebaseClients.set(app,result);
+ return result;
 }
 const quotas={groq:{minute:8,day:80},openrouter:{minute:10,day:45}};
 function createRealtimeQuota(db,owner,{now=()=>Date.now()}={}){
@@ -59,4 +93,4 @@ function attachRealtimeStatus(bot,db,config,{logger=console,intervalMs=300000,no
  timer=setInterval(report,intervalMs);timer.unref?.();
  return {report,close:async()=>{if(closing)return pending;closing=true;clearInterval(timer);bot.off('spawn',report);bot.off('disconnected',report);await report();}};
 }
-module.exports={createFirestoreMemory,initFirebase,createRealtimeQuota,attachRealtimeStatus,keyFor,liveMessages};
+module.exports={createFirestoreMemory,createFirebaseAuth,initFirebase,createRealtimeQuota,attachRealtimeStatus,keyFor,liveMessages};

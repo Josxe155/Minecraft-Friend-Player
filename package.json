@@ -18,6 +18,7 @@
     "@google-cloud/firestore": "9.4.1",
     "bedrock-protocol": "3.62.0",
     "firebase-admin": "14.7.0",
+    "google-auth-library": "11.4.1",
     "minecraft-data": "3.120.0",
     "prismarine-auth": "3.1.1",
     "prismarine-registry": "1.12.0"

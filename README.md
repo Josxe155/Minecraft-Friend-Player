@@ -328,7 +328,7 @@ Fuentes: [Firebase Admin](https://firebase.google.com/docs/admin/setup), [Firest
 - [LiteLDev/bedboo](https://github.com/LiteLDev/bedboo): referencia para supervivencia y API tipo Mineflayer. Requiere un monorepositorio y parches; no se ha sustituido el transporte actual por esta biblioteca.
 - Los servidores directos que solo admiten señalización HTTP de Nethernet no se deben confundir con LAN ni mundos de amigos: [seguimiento de soporte en bedrock-protocol](https://github.com/PrismarineJS/bedrock-protocol/issues/830). Se conserva RakNet para servidores compatibles. La detección automática usa anuncios UDP; si el puerto RakNet elegido responde, tiene prioridad. NetherNet LAN solo se selecciona cuando se usan puertos estándar y el anuncio es compatible; la señalización HTTP pública requiere soporte adicional.
 
-> Firebase Admin puede emitir una advertencia de obsolescencia de Google Auth (fromJSON). Es de la dependencia instalada, no prueba un fallo de Firestore o RTDB. No se ocultan advertencias ni se reemplaza el SDK oficial por un cliente no probado.
+> La cuenta de servicio JSON se valida y se convierte en un cliente JWT mediante Google Auth. Firestore y Realtime Database comparten esa identidad con los SDK oficiales, sin usar la carga genérica obsoleta ni ocultar advertencias. No es necesario volver a pegar tus credenciales.
 
 ### Diagnóstico de conexión
 

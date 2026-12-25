@@ -58,6 +58,7 @@ async function main(){
   cleanup=(async()=>{
    try{await deadline(()=>health.close(),5000,'Registro de salida');}catch{console.warn('No se confirmó el registro final de Firebase.');}
    try{firebase.realtime.goOffline();}catch{}
+   try{await deadline(()=>firebase.firestore.terminate(),5000,'Cierre de Firestore');}catch{console.warn('No se confirmó el cierre de Firestore.');}
    try{await deadline(()=>require('firebase-admin/app').deleteApp(firebase.app),5000,'Cierre de Firebase');}catch{console.warn('No se confirmó el cierre de Firebase.');}
   })();
   return cleanup;
