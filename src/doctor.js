@@ -15,7 +15,9 @@ function main(){
  if(typeof require('prismarine-registry')!=='function')throw Error('Registro de bloques no disponible.');
  require('firebase-admin/app');require('firebase-admin/firestore');require('firebase-admin/database');
  console.log('Node.js '+process.version+' | '+process.platform+'/'+process.arch+' | bedrock-protocol '+p.version);
- console.log('Transporte: librerías NetherNet JS y RakNet JS instaladas.');
+ const {RTCPeerConnection}=require('werift');
+ if(typeof RTCPeerConnection!=='function')throw Error('WebRTC no está disponible.');
+ console.log('Transporte: NetherNet WebRTC moderno y RakNet JS instalados.');
  const capability=nethernetCapability();
  if(capability.available)console.log('NetherNet: interfaces de red accesibles para WebRTC.');
  else console.warn('NetherNet: '+capability.reason+' La negociación WebRTC puede fallar aunque el anuncio UDP responda. Si ocurre, prueba en otro dispositivo o entorno compatible.');

@@ -24,6 +24,26 @@ jobs:
           sudo ip addr add 192.0.2.11/32 dev mfp-lab0
           sudo ip link set mfp-lab0 up
           MFP_REQUIRE_NIC_TEST=1 node --test test/webrtc.test.js
+      - name: Reproduce old Werift adapter defect using real NICs
+        run: |
+          npm install --prefix "$RUNNER_TEMP/old-werift" --ignore-scripts --omit=optional --no-fund --no-audit werift@0.24.4
+          OLD_WERIFT="$RUNNER_TEMP/old-werift/node_modules/werift" node - <<'JS'
+          const assert=require('node:assert/strict');
+          const {RTCPeerConnection}=require(process.env.OLD_WERIFT);
+          (async()=>{
+            const p=new RTCPeerConnection({iceServers:[],iceUseIpv6:false});
+            try{
+              p.createDataChannel('ReliableDataChannel');
+              for(const ice of p.iceTransports)ice.connection.stunServer=undefined;
+              await p.setLocalDescription(await p.createOffer());
+              const hosts=p.iceTransports[0].connection.protocols.filter(x=>x.localCandidate?.type==='host');
+              const mismatch=hosts.filter(x=>x.getExtraInfo()[0]!==x.localCandidate.host);
+              assert.ok(hosts.length>=2);
+              assert.ok(mismatch.length>0,'Old Werift had no candidate/socket mismatch');
+              console.log('OLD DEFECT reproduced: '+mismatch.length+'/'+hosts.length+' candidates are bound to a different address');
+            }finally{await p.close();}
+          })().catch(e=>{console.error(e);process.exitCode=1});
+          JS
       - name: Download official Bedrock Dedicated Server 1.26.52.3
         run: |
           mkdir -p "$RUNNER_TEMP/bds"
@@ -43,6 +63,8 @@ jobs:
           PY
       - name: Actual Bedrock login and spawn via HTTP and WebRTC
         run: BDS_PATH="$RUNNER_TEMP/bds" MFP_LAB_LOOPBACK=1 node scripts/lab-bedrock.js
+      - name: Repeat physical Bedrock login using automatic real interfaces (no test override)
+        run: BDS_PATH="$RUNNER_TEMP/bds" node scripts/lab-bedrock.js
       - name: Official server log
         if: always()
         run: |

@@ -5,7 +5,7 @@ const path=require('node:path');
 const {createHash}=require('node:crypto');
 const {spawnSync}=require('node:child_process');
 const ROOT=__dirname;
-const required=['bedrock-protocol','minecraft-data','prismarine-registry','prismarine-auth','firebase-admin/app','firebase-admin/firestore','firebase-admin/database'];
+const required=['bedrock-protocol','minecraft-data','prismarine-registry','prismarine-auth','werift','firebase-admin/app','firebase-admin/firestore','firebase-admin/database'];
 function installFingerprint(root){
  const hash=createHash('sha256');
  for(const name of ['package.json','package-lock.json','.npmrc'])hash.update(fs.readFileSync(path.join(root,name)));

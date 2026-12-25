@@ -247,12 +247,12 @@ Detén el bot antes de actualizar. Mantén `config.local.json` y `.data/` para c
 | Error durante la instalación de módulos | Revisa almacenamiento, conexión, versión de Node y que el panel no fuerce scripts de compilación nativa. |
 | No aparece ningún mundo | La cuenta del bot debe ser amiga del anfitrión, el anfitrión tiene que estar dentro del mundo y los permisos y versiones deben ser compatibles. |
 | Servidor Aternos sin conexión | Copia el dominio completo (nombre.aternos.me). Con NetherNet Aternos usa el puerto público 19132; Nexus comprueba esa ruta y el puerto indicado. El servidor debe estar encendido; no necesitas estar jugando dentro. |
-| No conecta por Nethernet | Verifica UDP 7551/WebRTC, IP privada, versión y permisos; no se ha confirmado que todos los proveedores de hosting lo admitan. |
+| No conecta por NetherNet | Friend usa señalización Xbox; Server usa HTTP/HTTPS y luego UDP WebRTC. Si recibes código 9, la respuesta llegó pero la conexión de datos no se estableció. El código 14 indica que no llegó la respuesta a tiempo. |
 | Firebase rechaza acceso | Revisa ID, URL, cuenta de servicio y permisos IAM; no abras las reglas públicas para solucionarlo. |
 | No responde en Minecraft | Invoca el alias correcto, comprueba acceso del jugador, Firebase y las cuotas/credenciales gratuitas de la IA. |
 | Termux deja de ejecutar el bot | Revisa si Android suspendió la app o cerró su proceso; mantén una sesión activa para la prueba. |
 
-`npm run doctor` verifica la instalación y `npm test` ejecuta las pruebas sin entrar a ningún mundo ni usar tus credenciales. La conexión real requiere una prueba física; el movimiento y las interacciones experimentales se describen en la sección de acciones del propietario.
+`npm run doctor` verifica la instalación y `npm test` ejecuta las pruebas locales, incluyendo un enlace WebRTC real sin usar tus credenciales. La prueba de entrada con un servidor oficial se ejecuta por separado; el movimiento y las interacciones experimentales se describen en la sección de acciones del propietario.
 
 ## 🔥 Firebase — Firestore y Realtime Database
 
@@ -332,11 +332,12 @@ Fuentes: [Firebase Admin](https://firebase.google.com/docs/admin/setup), [Firest
 
 ### Diagnóstico de conexión
 
-- **NetherNet HTTP:** la primera conexión por HTTP no cifrado requiere verificar y aprobar la huella de la clave del operador. Nexus la guarda localmente y rechaza cualquier cambio inesperado; HTTPS valida el certificado. Para Aternos, la ruta moderna se verifica en 19132 sin sustituir otros servidores ni inventar anuncios. Nunca se omite la verificación del servidor. El soporte HTTP usa un commit fijado de node-nethernet; todavía se necesita una prueba autenticada contra un servidor real.
+- **NetherNet HTTP:** la primera conexión por HTTP no cifrado requiere verificar y aprobar la huella de la clave del operador. Nexus la guarda localmente y rechaza cualquier cambio inesperado; HTTPS valida el certificado. Para Aternos, la ruta moderna se verifica en 19132 sin sustituir otros servidores ni inventar anuncios. Nunca se omite la verificación del servidor. El soporte HTTP usa un commit fijado de node-nethernet y Werift 0.29.4, que corrige la asociación de candidatos ICE con sus interfaces de red. La conexión con la cuenta real de Microsoft en cada proveedor depende también de sus permisos y red.
 
 - `node start.js --doctor` verifica si Node puede leer las interfaces de red que WebRTC necesita. Si Android o el entorno lo impiden, una detección UDP exitosa no garantiza que NetherNet establezca la sesión. Se informa la restricción sin alterar permisos del sistema.
 - `node scripts/check-transports.js` ejecuta anuncios UDP reales en loopback para ambos transportes (requiere puertos libres, sin cuenta Microsoft).
-- Validación de desarrollo: RakNet alcanzó el evento de entrada de un servidor Bedrock de prueba local; NetherNet respondió a UDP, pero la negociación WebRTC no terminó en el entorno restringido. La conexión autenticada a un mundo real sigue pendiente.
+- Validación física: [laboratorio Bedrock 26.52](https://github.com/Josxe155/Minecraft-Friend-Player/actions/runs/51811827866) con el servidor oficial 1.26.52.3. El cliente completó HTTP, ICE, DTLS y SCTP, después recibió `start_game` y `spawn`; el servidor registró `Player connected` y `Player Spawned`. La prueba emplea una identidad de laboratorio en un servidor local aislado, no la cuenta Xbox real del usuario. La compatibilidad completa con cada red, Aternos y mundos Friend sigue requiriendo sus respectivas pruebas.
+- [Defecto upstream #814 y corrección #847](https://github.com/shinyoshiaki/werift-webrtc/pull/847): en versiones antiguas de Werift un candidato podía anunciar una IP diferente de la dirección del socket UDP. Esto afecta especialmente equipos con varias interfaces, como los teléfonos. Se usa una versión actualizada y se prueba la asociación real de cada candidato, sin añadir servidores STUN externos ni desactivar la verificación de identidad.
 
 ### Si aparece CONNECTERROR 14 o un código Microsoft vencido
 
