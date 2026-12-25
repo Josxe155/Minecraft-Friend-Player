@@ -47,15 +47,16 @@ function createRealtimeQuota(db,owner,{now=()=>Date.now()}={}){
 function attachRealtimeStatus(bot,db,config,{logger=console,intervalMs=300000,now=()=>Date.now()}={}){
  const id=createHash('sha256').update(JSON.stringify([config.owner,config.account])).digest('hex');
  const ref=db.ref('mfp/status/'+id);
- let pending=Promise.resolve(),timer=null;
+ let pending=null,timer=null,latest=null,closing=false;
  function report(){
   const snapshot=bot.status();
-  const value={connected:snapshot.connected,spawned:snapshot.spawned,updatedAt:now(),health:snapshot.health??null,hunger:snapshot.hunger??null};
-  pending=pending.catch(()=>{}).then(()=>ref.set(value)).catch(()=>logger.warn('[Firebase] No se confirmó el estado en Realtime Database.'));
+  latest={connected:snapshot.connected,spawned:snapshot.spawned,updatedAt:now(),health:snapshot.health??null,hunger:snapshot.hunger??null};
+  if(pending)return pending;
+  pending=(async()=>{while(latest){const value=latest;latest=null;try{await ref.set(value);}catch{logger.warn('[Firebase] No se confirmó el estado en Realtime Database.');}}})().finally(()=>{pending=null;});
   return pending;
  }
  bot.on('spawn',report);bot.on('disconnected',report);
  timer=setInterval(report,intervalMs);timer.unref?.();
- return {report,close:async()=>{clearInterval(timer);await report();}};
+ return {report,close:async()=>{if(closing)return pending;closing=true;clearInterval(timer);bot.off('spawn',report);bot.off('disconnected',report);await report();}};
 }
 module.exports={createFirestoreMemory,initFirebase,createRealtimeQuota,attachRealtimeStatus,keyFor,liveMessages};

@@ -6,6 +6,7 @@
   "version": "26.52",
   "lanHost": "",
   "lanPort": 19132,
+  "lanTransport": "nethernet",
   "autoReconnect": false,
   "owner": "",
   "botAlias": "Friend",

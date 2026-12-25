@@ -3,45 +3,71 @@ const {EventEmitter}=require('node:events');
 const {LifeState}=require('./life');
 const {protocolVersionFor}=require('./versions');
 const {selectWorld,chooseInteractively}=require('./world-selector');
-function optionsFor(config,{choose=chooseInteractively,onWorldSelected=()=>{}}={}){
+const {discoverLan}=require('./lan');
+
+function optionsFor(config,{choose=chooseInteractively,onWorldSelected=()=>{},lanAdvertisement}={}){
  const base={username:config.account,offline:false,profilesFolder:config.profilesFolder,viewDistance:4,raknetBackend:'jsp-raknet',nethernet:{webrtcBackend:'werift'},...(config.version?{version:protocolVersionFor(config.version)}:{})};
  if(config.connection==='friend')return {...base,world:{pickSession:async list=>{const selected=await selectWorld(list,{friendHost:config.friendHost,worldName:config.worldName,version:config.version,choose});onWorldSelected(selected);return selected;}}};
- return {...base,host:config.lanHost,port:config.lanPort,nethernet:{...base.nethernet,signalling:'lan'}};
+ if(config.lanTransport==='raknet')return {...base,nethernet:undefined,transport:'raknet',host:config.lanHost,port:config.lanPort,skipPing:true};
+ if(!lanAdvertisement?.networkId)throw Error('Primero se debe descubrir el mundo LAN.');
+ return {...base,host:config.lanHost,transport:'nethernet',skipPing:true,nethernet:{...base.nethernet,signalling:'lan',networkId:lanAdvertisement.networkId}};
 }
 class BedrockBot extends EventEmitter {
- constructor(config,{createClient,logger=console,choose=chooseInteractively}={}){
-  super();this.config=config;this.createClient=createClient;this.logger=logger;this.choose=choose;this.life=new LifeState();this.worldIdentity=null;this.client=null;this.closed=false;this.generation=0;
+ constructor(config,{createClient,logger=console,choose=chooseInteractively,discover=discoverLan}={}){
+  super();this.config=config;this.createClient=createClient;this.logger=logger;this.choose=choose;this.discover=discover;this.life=new LifeState();this.worldIdentity=null;this.client=null;this.closed=false;this.generation=0;this.discovery=null;this.phase='idle';this.selectedLanId=null;
  }
  start(){
-  if(this.client)throw Error('El bot ya está conectado o intentando conectar.');
-  this.closed=false;this.life.reset();this.worldIdentity=this.config.connection==='lan'?'lan:'+this.config.lanHost+':'+this.config.lanPort:null;
-  const factory=this.createClient||require('bedrock-protocol').createClient;
+  if(this.client||this.discovery)throw Error('El bot ya está conectado o intentando conectar.');
+  this.closed=false;this.life.reset();this.worldIdentity=null;this.phase='connecting';
   const gen=++this.generation;
-  const client=factory(optionsFor(this.config,{choose:this.choose,onWorldSelected:s=>{if(this.generation!==gen||this.closed)return;const p=s.customProperties||{};this.worldIdentity='friend:'+String(p.hostName||'')+'|'+String(p.worldName||'');}}));
-  client.viewDistance=4; // Lower chunk radius for small hosts.
+  if(this.config.connection==='lan'&&this.config.lanTransport!=='raknet'){
+   const controller=new AbortController();this.discovery=controller;this.phase='discovering';
+   this.logger.info('Buscando el mundo LAN por Nethernet (UDP 7551). Mantén Minecraft abierto.');
+   return this.discover(this.config,{signal:controller.signal}).then(ad=>{
+    if(this.closed||this.generation!==gen)return null;
+    this.discovery=null;
+    const id=String(ad.networkId);if(this.selectedLanId!==null&&this.selectedLanId!==id)throw Error('El mundo LAN cambió; vuelve a iniciar el bot para elegirlo conscientemente.');this.selectedLanId=id;
+    // Scope memory to the advertised world, not just to a device/IP.
+    this.worldIdentity='lan:'+JSON.stringify([this.config.lanHost,String(ad.networkId),ad.worldName]);
+    this.logger.info('Mundo LAN localizado. Iniciando autenticación.');
+    return this.open(gen,ad);
+   }).catch(error=>{
+    if(this.generation!==gen||this.closed)return null;
+    this.discovery=null;this.phase='idle';throw error;
+   });
+  }
+  if(this.config.connection==='lan')this.worldIdentity='lan-raknet:'+JSON.stringify([this.config.lanHost,this.config.lanPort,require('node:crypto').randomUUID()]);
+  try{return this.open(gen);}catch(error){this.phase='idle';throw error;}
+ }
+ open(gen,lanAdvertisement){
+  this.phase='connecting';
+  const factory=this.createClient||require('bedrock-protocol').createClient;
+  const client=factory(optionsFor(this.config,{choose:this.choose,lanAdvertisement,onWorldSelected:s=>{if(this.generation!==gen||this.closed)return;const p=s.customProperties||{};const host=String(p.hostName||''),world=String(p.worldName||'');this.worldIdentity='friend:'+(host.includes('|')||world.includes('|')?JSON.stringify([host,world]):host+'|'+world);}}));
+  client.viewDistance=4;
   this.client=client;const current=()=>this.client===client&&this.generation===gen;
   const finish=reason=>{
    if(!current())return;
-   this.client=null;this.life.spawned=false;this.emit('disconnected',reason);
+   this.client=null;this.life.spawned=false;this.phase='idle';this.emit('disconnected',reason);
   };
-  client.on('error',()=>{if(!current())return;this.logger.warn('No se pudo completar o mantener la conexión. Comprueba permisos, versión y red.');this.emit('connection-error');if(!this.life.spawned)this.closed=true;finish('error');try{client.close();}catch{}});
+  client.on('error',()=>{if(!current())return;this.logger.warn('No se pudo completar o mantener la conexión. Comprueba permisos, versión, cuenta Microsoft y red.');this.emit('connection-error');if(!this.life.spawned)this.closed=true;finish('error');try{client.close();}catch{}});
   client.on('text',packet=>{if(current()&&this.life.spawned)this.emit('game-chat',packet,client);});
   client.on('kick',()=>{if(!current())return;this.closed=true;finish('disconnect');});
   client.on('disconnect',()=>{if(!current())return;this.logger.warn('El anfitrión o Minecraft cerró la conexión. No se reintentará tras una expulsión.');this.closed=true;finish('disconnect');});
   client.on('close',()=>finish('close'));
-  client.on('join',()=>{if(current())this.logger.info('Cuenta autenticada; esperando aparición en el mundo.');});
-  for(const event of ['start_game','spawn','move_player','update_attributes','set_health']){
-   client.on(event,packet=>{if(!current())return;this.life.apply(event,packet);if(event==='spawn'){this.logger.info('Bot presente en el mundo multijugador.');this.emit('spawn');}});
+  client.on('session',()=>{if(current())this.phase='authenticated';});
+  client.on('join',()=>{if(current()){this.phase='joining';this.logger.info('Cuenta autenticada; esperando aparición en el mundo.');}});
+  for(const event of ['start_game','spawn','move_player','update_attributes','set_health','change_dimension','respawn','set_time','inventory_content','inventory_slot']){
+   client.on(event,packet=>{if(!current())return;const wasSpawned=this.life.spawned;if(event==='start_game'&&this.config.connection==='lan'){const stable=packet?.world_identifier||packet?.level_id;if(typeof stable==='string'&&stable.trim())this.worldIdentity='lan-world:'+JSON.stringify([this.config.lanHost,stable.slice(0,200),String(packet.world_name||'').slice(0,100)]);}this.life.apply(event,packet);if(event==='spawn'&&!wasSpawned){this.phase='playing';this.logger.info('Bot presente en el mundo multijugador.');this.emit('spawn');}});
   }
   return client;
  }
  stop(){
   this.closed=true;
-  const client=this.client;
-  this.client=null;this.generation++;this.life.spawned=false;
+  const client=this.client;this.discovery?.abort();this.discovery=null;
+  this.client=null;this.generation++;this.life.spawned=false;this.phase='stopped';
   if(client)try{client.close();}catch{}
   this.emit('stopped');
  }
- status(){return {connected:!!this.client, ...this.life.snapshot()};}
+ status(){return {connected:!!this.client&&this.life.spawned,phase:this.phase,...this.life.snapshot()};}
 }
 module.exports={BedrockBot,optionsFor};

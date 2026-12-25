@@ -25,7 +25,9 @@ Cliente local que intenta incorporarse a un mundo multijugador de Bedrock ya abi
 - 🌍 Conexión a mundos de amigos mediante Xbox (Nethernet), con selección de mundo.
 - 🧠 Chat con Groq y respaldo exclusivamente gratuito de OpenRouter.
 - 💾 Memoria en Cloud Firestore por jugador y mundo; Realtime Database para estado y cuotas.
-- 🩺 Estado del jugador: salud, hambre y posición observadas.
+- 🩺 Estado del jugador: salud, hambre, posición, dimensión, tiempo e inventario observados.
+- 📋 Comandos de diagnóstico dentro del juego y terminal, sin consumir IA.
+- 🔄 Detección de LAN en JavaScript y cierre controlado ante desconexiones.
 - 📱 Runtime común para Termux, Windows, Linux y VS Code.
 - 🔐 Configuración interactiva y credenciales excluidas de Git.
 
@@ -68,7 +70,7 @@ git -C ~/Minecraft-Friend-Player pull --ff-only
 node ~/Minecraft-Friend-Player/start.js
 ```
 
-En PowerShell, usa `git -C "$HOME/Minecraft-Friend-Player" pull --ff-only` y el comando de arranque para Windows mostrado arriba. Para reconfigurar, añade `--setup` al comando; para instalar sin iniciar, añade `--install`. Si clonaste el proyecto en otro lugar, usa la ruta real de `start.js`. Git no ejecuta automáticamente código al clonar, por lo que se necesita ese único comando después.
+En PowerShell, usa `git -C "$HOME/Minecraft-Friend-Player" pull --ff-only` y el comando de arranque para Windows mostrado arriba. Para reconfigurar, añade `--setup` al comando; para instalar sin iniciar, añade `--install`. Para diagnosticar o ejecutar las pruebas sin entrar a la carpeta, añade `--doctor` o `--test`. Si clonaste el proyecto en otro lugar, usa la ruta real de `start.js`. Git no ejecuta automáticamente código al clonar, por lo que se necesita ese único comando después.
 
 ### 📱 A. Android con Termux
 
@@ -90,17 +92,14 @@ Comprueba que Node indique `v24.x` o superior. Si no es así, actualiza los paqu
 ```sh
 cd ~
 git clone https://github.com/Josxe155/Minecraft-Friend-Player.git
-cd Minecraft-Friend-Player
-npm ci
-npm run doctor
-npm test
+node ~/Minecraft-Friend-Player/start.js --doctor
+node ~/Minecraft-Friend-Player/start.js --test
 ```
 
 3. Configura el bot directamente en la terminal:
 
 ```sh
-npm run setup
-npm start
+node ~/Minecraft-Friend-Player/start.js
 ```
 
 El asistente de consola te pide todas las credenciales y los datos del mundo. Consulta la sección de configuración más abajo para saber qué responder.
@@ -175,7 +174,9 @@ Ejecuta `npm run setup` en Termux, Windows o Linux. También se abre automática
 
 | Pregunta | Qué responder |
 |---|---|
-| Tipo de conexión | `friend` para entrar al mundo de un amigo por Xbox. `lan` es experimental y requiere red local. |
+| Tipo de conexión | `friend` para entrar al mundo de un amigo por Xbox. `lan` para intentar un mundo visible en la red local. |
+| IP LAN | La IP privada del dispositivo anfitrión; si Minecraft y Termux están en el mismo teléfono, prueba `127.0.0.1`. Si no responde, prueba la IP Wi-Fi privada del anfitrión. |
+| Transporte LAN | `nethernet` para Bedrock actual (descubrimiento UDP 7551 automático); `raknet` solo para mundos antiguos, con puerto 19132 si corresponde. |
 | Alias de cuenta del bot | Un identificador local, ej. `cuenta-bot`. No es la contraseña ni necesariamente el gamertag. |
 | Tu gamertag | El nombre exacto que aparece en Minecraft (cuenta del propietario). |
 | Nombre para invocarlo | Ej. `Friend`, para escribir `@Friend hola`. |
@@ -190,7 +191,7 @@ Ejecuta `npm run setup` en Termux, Windows o Linux. También se abre automática
 | Claves de IA | Pega las claves privadas en las preguntas de la terminal local. No se muestran al escribir. |
 | Reconexión | `s` solo si quieres reintentos limitados y configuraste anfitrión y mundo exactos. |
 
-- **Archivo:** indica dónde guardaste el JSON descargado de una cuenta de servicio de Firebase. En Termux, si el archivo está en Descargas puedes otorgar permiso con `termux-setup-storage` y copiarlo a una carpeta privada; en Windows indica su ruta (por ejemplo, `C:\Users\TU_USUARIO\Downloads\firebase-admin.json`). No hace falta editar el JSON.
+- **Archivo:** indica dónde guardaste el JSON descargado de una cuenta de servicio de Firebase. En Termux, si el archivo está en Descargas puedes otorgar permiso con `termux-setup-storage` y copiarlo a una carpeta privada; en Windows indica su ruta (por ejemplo, `C:\Users\TU_USUARIO\Downloads\firebase-admin.json`). No hace falta editar el JSON. Para Android, abre otra sesión de Termux si el asistente está esperando: ejecuta `termux-setup-storage`, concede el permiso, usa `ls ~/storage/downloads/*.json` para localizar el nombre y copia el archivo con `cp ~/storage/downloads/NOMBRE.json ~/firebase-credentials.json` (sustituye NOMBRE.json). Introduce `~/firebase-credentials.json` en el asistente.
 - **Pegar:** introduce el JSON de servicio completo, compacto y en una sola línea; la entrada es oculta y se valida localmente antes de guardarse en `.data/firebase-credentials.json`. No uses el objeto de configuración de una app web de Firebase.
 - **ADC:** usa las credenciales predeterminadas de Google del entorno.
 - **Conservar:** mantiene una configuración anterior.
@@ -210,6 +211,10 @@ Las claves de Firebase y de IA se guardan en archivos locales ignorados por Git.
 2. Ejecuta `npm start`. La consola puede mostrar un enlace y un código de dispositivo para autorizar la cuenta del bot con Microsoft. Úsalos directamente en el sitio oficial indicado; nunca envíes el código a otra persona.
 3. Si no has fijado un mundo exacto, selecciona el tuyo de la lista cuando aparezca. Espera el mensaje `Bot presente en el mundo multijugador`. Confirma que aparece como jugador en Minecraft.
 4. Escribe `@Friend hola`, adaptándolo al alias que configuraste. Si Firebase y la IA están correctamente configurados, el bot intentará responder. En terminal interactiva, escribe `estado` para consultar su estado o `salir` para desconectarlo.
+
+### Conexión LAN en Android
+
+Activa multijugador y visibilidad LAN en el mundo, y mantén Minecraft abierto. El modo Nethernet busca únicamente en la IP privada indicada, sin usar módulos nativos; no requiere que escribas un puerto. Si el mundo anuncia otra versión, el bot cancela en vez de probar otra. El modo LAN continúa requiriendo una cuenta Microsoft/Xbox del bot, distinta de la cuenta del anfitrión. Android puede suspender Termux al cambiar de aplicación, y aún no se ha confirmado la conexión física desde el mismo teléfono. La prueba local de UDP está disponible con `node scripts/check-lan.js` desde la carpeta del proyecto, sin Minecraft abierto ni cuentas reales.
 
 ### Cambiar versión o recuperar la configuración
 
@@ -238,7 +243,7 @@ Detén el bot antes de actualizar. Mantén `config.local.json` y `.data/` para c
 | El proceso sale con código 1 | Lee el mensaje de inicio anterior a la salida. Comprueba Node 24+, espacio libre, `npm ci` y `config.local.json`. |
 | Error durante la instalación de módulos | Revisa almacenamiento, conexión, versión de Node y que el panel no fuerce scripts de compilación nativa. |
 | No aparece ningún mundo | La cuenta del bot debe ser amiga del anfitrión, el anfitrión tiene que estar dentro del mundo y los permisos y versiones deben ser compatibles. |
-| No conecta por Nethernet | Verifica UDP/WebRTC, versión y permisos; no se ha confirmado que todos los proveedores de hosting lo admitan. |
+| No conecta por Nethernet | Verifica UDP 7551/WebRTC, IP privada, versión y permisos; no se ha confirmado que todos los proveedores de hosting lo admitan. |
 | Firebase rechaza acceso | Revisa ID, URL, cuenta de servicio y permisos IAM; no abras las reglas públicas para solucionarlo. |
 | No responde en Minecraft | Invoca el alias correcto, comprueba acceso del jugador, Firebase y las cuotas/credenciales gratuitas de la IA. |
 | Termux deja de ejecutar el bot | Revisa si Android suspendió la app o cerró su proceso; mantén una sesión activa para la prueba. |
@@ -254,6 +259,10 @@ Detén el bot antes de actualizar. Mantén `config.local.json` y `.data/` para c
 
 El proyecto solo incluye configuración genérica y reglas, no tus credenciales. Firestore conserva la memoria por jugador y mundo. Realtime Database mantiene el estado de conexión y salud, un latido cada cinco minutos y las reservas atómicas del límite gratuito de IA. Si Firebase no puede leer la memoria o reservar cuota, el bot no ejecutará la consulta de IA sin ese control.
 
+## 🎮 Consultas del estado del bot
+
+Escribe `@Friend estado`, `@Friend salud`, `@Friend hambre`, `@Friend ubicación`, `@Friend inventario`, `@Friend hora` o `@Friend ayuda` (sustituye Friend por tu alias). También funcionan en la consola local sin el prefijo. Las consultas están limitadas según los permisos de chat y no requieren Groq/OpenRouter. Si el juego todavía no ha enviado un dato, el bot lo indica; no inventa valores. La observación de inventario no implica recoger ni transferir objetos.
+
 ## 💬 Chat y memoria en Firebase
 Escribe `@Friend hola` (o el nombre que hayas elegido). Por defecto responde solo a tu gamertag y puedes habilitar otros interlocutores desde el asistente de configuración. Ignora mensajes generales y los propios para impedir bucles, y aplica límites locales para no saturar el chat. Solo envía los mensajes dirigidos al bot a los servicios de IA.
 
@@ -267,8 +276,8 @@ No activa cobros ni contrata servicios. Groq puede facturar si la cuenta fue con
 La ventana de memoria es de hasta siete días y veinte mensajes por interlocutor y mundo. Los documentos se identifican por un hash, no por el nombre del jugador. Los mensajes expirados no se usan y se sustituyen al volver a conversar; no se habilitan eliminaciones TTL de pago. Las claves de IA permanecen en `.data/` en tu dispositivo, ignorado por Git; el contador de cuota se comparte mediante Realtime Database. Las respuestas del modelo son texto, nunca instrucciones ejecutables.
 
 ## 🛠️ Alcance de esta base
-Detecta autenticación, aparición y desconexión; observa posición, salud y hambre cuando los paquetes pertinentes están disponibles y evalúa prioridades. Caminar, recoger recursos, alimentarse, construir y tomar decisiones del mundo serán controladores posteriores, todavía no implementados: no se fingen acciones ni se envían paquetes de movimiento sin probar el protocolo.
+Detecta autenticación, aparición y desconexión; observa posición, salud, hambre, dimensión, inventario y tiempo cuando los paquetes pertinentes están disponibles y evalúa prioridades. Caminar, recoger recursos, alimentarse, construir y tomar decisiones del mundo serán controladores posteriores, todavía no implementados: no se fingen acciones ni se envían paquetes de movimiento sin probar el protocolo.
 
-El anfitrión debe tener su mundo abierto, aceptar al bot como amigo e invitarlo/permitirle entrar según permisos de Minecraft. La conexión por Xbox está basada en la API documentada de bedrock-protocol 3.62.0; no se ha probado aún una partida real ni se ha autenticado ninguna cuenta.
+La detección LAN se comprobó con un anuncio UDP real en un entorno local simulado. El anfitrión debe tener su mundo abierto, aceptar al bot como amigo e invitarlo/permitirle entrar según permisos de Minecraft. La conexión por Xbox está basada en la API documentada de bedrock-protocol 3.62.0; no se ha probado aún una partida real ni se ha autenticado ninguna cuenta.
 
 Fuentes: [Firebase Admin](https://firebase.google.com/docs/admin/setup), [Firestore producción](https://firebase.google.com/docs/firestore/quickstart-server), [Groq Free y límites](https://console.groq.com/docs/rate-limits), [OpenRouter Free](https://openrouter.ai/openrouter/free), [bedrock-protocol](https://github.com/PrismarineJS/bedrock-protocol/blob/master/docs/API.md#nethernet-transport), [mundos de amigos Bedrock](https://help.minecraft.net/hc/en-us/articles/24122512131213), [Termux Node.js](https://github.com/termux/termux-packages/tree/master/packages/nodejs-lts).

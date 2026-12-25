@@ -30,13 +30,14 @@ async function setup(){
  const owner=await ask('Tu gamertag exacto de Minecraft',previous.owner||'');
  if(!owner)throw Error('Se necesita tu gamertag para seleccionar quién puede hablar con el bot.');
  const botAlias=await ask('Nombre para invocar al bot en el chat',previous.botAlias||'Friend');
- let friendHost='',worldName='',lanHost='',lanPort=19132;
+ let friendHost='',worldName='',lanHost='',lanPort=19132,lanTransport='nethernet';
  if(connection==='friend'){
   friendHost=await ask('Gamertag del anfitrión (Enter usa el tuyo)',previous.friendHost||owner);
   worldName=await ask('Nombre exacto del mundo (vacío: elegir lista al conectar)',previous.worldName||'');
  }else if(connection==='lan'){
-  lanHost=await ask('IP local del anfitrión',previous.lanHost||'');
-  lanPort=Number(await ask('Puerto LAN',String(previous.lanPort||19132)));
+  lanHost=await ask('IP local del anfitrión (mismo teléfono: 127.0.0.1)',previous.lanHost||'127.0.0.1');
+  lanTransport=(await ask('Transporte LAN: nethernet (Bedrock actual) o raknet (antiguo)',previous.lanTransport||'nethernet')).toLowerCase();
+  if(lanTransport==='raknet')lanPort=Number(await ask('Puerto LAN antiguo',String(previous.lanPort||19132)));
  }
  const version=await ask('Versión de Bedrock (ej. 26.52)',previous.version||DEFAULT_VERSION);
  const everyone=(await ask('¿Permitir que otros jugadores lo invoquen por su nombre? (s/n)',previous.chatAccess==='mentions'?'s':'n')).toLowerCase()==='s';
@@ -65,7 +66,7 @@ async function setup(){
  const groq=free?await secret('Clave gratuita de Groq'):'';const router=await secret('Clave de OpenRouter');
  if(groq)secrets.groq=groq;if(router)secrets.openrouter=router;
  const autoReconnect=(await ask('¿Reintentar conexión tras una caída temporal? (s/n)',previous.autoReconnect?'s':'n')).toLowerCase()==='s';
- const config={account,connection,friendHost,worldName,version,lanHost,lanPort,autoReconnect,owner,botAlias,chatAccess:everyone?'mentions':'owner',firebaseProjectId,firebaseCredentialPath,firebaseDatabaseUrl,groqFreePlanConfirmed:free};
+ const config={account,connection,friendHost,worldName,version,lanHost,lanPort,lanTransport,autoReconnect,owner,botAlias,chatAccess:everyone?'mentions':'owner',firebaseProjectId,firebaseCredentialPath,firebaseDatabaseUrl,groqFreePlanConfirmed:free};
  const validated=checkConfig(config);assertSupported(validated.version);config.version=validated.version;if(firebaseCredential)atomicWrite(path.join(root,firebaseCredentialPath),firebaseCredential);atomicWrite(configFile,config);atomicWrite(secretsFile,secrets);
  console.log('Configuración guardada de forma local. Ejecuta npm start para iniciar el bot.');
  return config;

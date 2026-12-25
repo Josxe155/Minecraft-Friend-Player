@@ -35,13 +35,13 @@ function ensureDependencies(root=ROOT,{install=runNpmCi,available=depsAvailable,
 }
 function main(args=process.argv.slice(2)){
  if(Number(process.versions.node.split('.')[0])<24)throw Error('Se necesita Node.js 24 o posterior. Actualiza Node y vuelve a ejecutar este comando.');
- if(args.some(x=>!['--setup','--install'].includes(x))||args.length>1)throw Error('Opciones disponibles: --setup o --install.');
+ if(args.some(x=>!['--setup','--install','--doctor','--test'].includes(x))||args.length>1)throw Error('Opciones disponibles: --setup, --install, --doctor o --test.');
  console.log('Minecraft Friend Player | inicio automático | Node '+process.version);
  ensureDependencies(ROOT);
  if(args.includes('--install'))return;
- const target=args.includes('--setup')?'src/setup.js':'src/index.js';
+ const target=args.includes('--setup')?'src/setup.js':args.includes('--doctor')?'src/doctor.js':'src/index.js';
  // Absolute script plus fixed working directory: no cd required.
- const child=spawnSync(process.execPath,[path.join(ROOT,target)],{cwd:ROOT,stdio:'inherit',env:process.env});
+ const child=spawnSync(process.execPath,args.includes('--test')?['--test']: [path.join(ROOT,target)],{cwd:ROOT,stdio:'inherit',env:process.env});
  if(child.error)throw Error('No se pudo abrir el proceso del bot.');
  if(child.signal)process.exitCode=child.signal==='SIGINT'?130:1;
  else process.exitCode=child.status??1;

@@ -1,6 +1,7 @@
 'use strict';
 const fs=require('node:fs');
 const path=require('node:path');
+const {isIPv4}=require('node:net');
 const root=path.resolve(__dirname,'..');
 const {normalizeVersion,DEFAULT_VERSION}=require('./versions');
 function checkConfig(value){
@@ -18,10 +19,11 @@ function checkConfig(value){
  if(!/^[\p{L}\p{N} _-]{1,32}$/u.test(botAlias))throw Error('Alias del bot no válido.');
  const chatAccess=clean('chatAccess')||'owner';if(!['owner','mentions'].includes(chatAccess))throw Error('chatAccess inválido.');
  if(version&&!/^\d+\.\d+(?:\.\d+)?$/.test(version))throw Error('version no válida.');
+ const lanTransport=clean('lanTransport')||'nethernet';if(!['nethernet','raknet'].includes(lanTransport))throw Error('Transporte LAN inválido.');
  const lanPort=value.lanPort??19132;if(!Number.isInteger(lanPort)||lanPort<1||lanPort>65535)throw Error('lanPort no válido.');
- if(connection==='lan'&&!lanHost)throw Error('Indica la dirección LAN del anfitrión, no un servidor público.');
+ if(connection==='lan'&&(!isIPv4(lanHost)||!(/^(?:127\.|10\.|192\.168\.|169\.254\.|172\.(?:1[6-9]|2[0-9]|3[01])\.)/.test(lanHost))))throw Error('Indica una IP IPv4 privada del anfitrión, por ejemplo 127.0.0.1 o 192.168.1.20.');
  if(value.autoReconnect&&connection==='friend'&&!(friendHost&&worldName))throw Error('La reconexión automática exige anfitrión y mundo exactos.');
- return {account,connection,friendHost,worldName,version,lanHost,lanPort,autoReconnect:value.autoReconnect===true,owner,botAlias,chatAccess,firebaseProjectId,firebaseCredentialPath,firebaseDatabaseUrl,groqFreePlanConfirmed:value.groqFreePlanConfirmed===true,profilesFolder:path.join(root,'.data','auth')};
+ return {account,connection,friendHost,worldName,version,lanHost,lanPort,lanTransport,autoReconnect:value.autoReconnect===true,owner,botAlias,chatAccess,firebaseProjectId,firebaseCredentialPath,firebaseDatabaseUrl,groqFreePlanConfirmed:value.groqFreePlanConfirmed===true,profilesFolder:path.join(root,'.data','auth')};
 }
 function loadConfig(file=path.join(root,'config.local.json')){
  try{return checkConfig(JSON.parse(fs.readFileSync(file,'utf8')));}

@@ -1,4 +1,5 @@
 'use strict';
+const {deadline}=require('./deadline');
 const providers={
  groq:{url:'https://api.groq.com/openai/v1/chat/completions',model:'openai/gpt-oss-20b'},
  openrouter:{url:'https://openrouter.ai/api/v1/chat/completions',model:'openrouter/free'}
@@ -8,11 +9,12 @@ function safeChat(value){
  if(s.startsWith('/'))s='Comentario: '+s.replace(/^\/+/,'');
  return Array.from(s).slice(0,180).join('');
 }
-function createAI({keys={},groqFreePlanConfirmed=false,quota,fetchImpl=fetch,logger=console}={}){
+function createAI({keys={},groqFreePlanConfirmed=false,quota,fetchImpl=fetch,logger=console,quotaTimeoutMs=8000}={}){
  async function ask(provider,messages,signal){
   const p=providers[provider],key=keys[provider];if(typeof key!=='string'||!key.trim())return null;
   if(provider==='groq'&&!groqFreePlanConfirmed)return null;
-  if(!quota||!await quota.reserve(provider))return null;
+  if(signal?.aborted||!quota||!await deadline(()=>quota.reserve(provider),quotaTimeoutMs,'Reserva de cuota'))return null;
+  if(signal?.aborted)return null;
   const timeout=AbortSignal.timeout(12000);
   const body={model:p.model,messages,max_tokens:256,temperature:0.65,stream:false};
   if(provider==='groq'){delete body.max_tokens;body.max_completion_tokens=256;body.reasoning_effort='low';}
