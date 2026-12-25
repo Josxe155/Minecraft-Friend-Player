@@ -11,6 +11,7 @@ const {attachHttpServerTransport}=require('./server-http');
 const {Companion}=require('./movement');
 const {GoalDirector}=require('./goals');
 const {RecipeBook}=require('./knowledge');
+const {installWebRTC}=require('./webrtc');
 
 function showMicrosoftCode(data,logger=console){
  const raw=String(data?.user_code||'').trim();
@@ -35,6 +36,7 @@ function connectionErrorHint(error,mode="friend"){
  const rejection=msg.match(/nethernet http rejected the offer:\s*(\d{1,3})\b/i);
  if(rejection)return 'El servidor NetherNet HTTP rechazó la oferta con código '+rejection[1]+'.';
  if(/nethernet http/i.test(msg))return 'Falló la señalización HTTP de NetherNet del servidor. Comprueba el puerto y que el servidor soporte este transporte.';
+ if(/connecterror[: ]+9\b/i.test(msg))return 'NetherNet código 9: llegó la respuesta, pero no se estableció el canal WebRTC (ICE/DTLS/SCTP). No es un fallo de inicio de sesión.';
  if(/connecterror[: ]+14\b/i.test(msg))return 'NetherNet código 14: se agotó el plazo de respuesta de la señalización WebRTC.';
  if(/(?:timed? ?out|timeout)/i.test(msg)){
   if(mode==='server')return 'Tiempo agotado al conectar con el servidor Bedrock. Comprueba que esté encendido, su dominio/IP completo, el puerto Bedrock y que permita conexiones.';
@@ -47,7 +49,7 @@ function connectionErrorHint(error,mode="friend"){
  return mode==='server'?'No se pudo conectar al servidor Bedrock. Comprueba el estado del servidor, dominio, puerto, versión y permisos.':'No se pudo completar o mantener la conexión. Comprueba permisos, versión, cuenta Microsoft y red.';
 }
 function optionsFor(config,{choose=chooseInteractively,onWorldSelected=()=>{},lanAdvertisement,serverAdvertisement,logger=console,authflow,onTransportLog}={}){
- const base={username:config.account,offline:false,...(onTransportLog?{conLog:onTransportLog}:{}),...(authflow?{authflow}:{}),onMsaCode:data=>showMicrosoftCode(data,logger),profilesFolder:config.profilesFolder,viewDistance:4,raknetBackend:'jsp-raknet',nethernet:{webrtcBackend:'werift'},...(config.version?{version:protocolVersionFor(config.version)}:{})};
+ const base={username:config.account,offline:false,...(onTransportLog?{conLog:onTransportLog}:{}),...(authflow?{authflow}:{}),onMsaCode:data=>showMicrosoftCode(data,logger),profilesFolder:config.profilesFolder,viewDistance:6,raknetBackend:'jsp-raknet',nethernet:{webrtcBackend:'werift'},...(config.version?{version:protocolVersionFor(config.version)}:{})};
  if(config.connection==='friend')return {...base,connectTimeout:55000,nethernet:{...base.nethernet,signallingConnectTimeout:30000},world:{pickSession:async list=>{const selected=await selectWorld(list,{friendHost:config.friendHost,worldName:config.worldName,version:config.version,choose});onWorldSelected(selected);return selected;}}};
  if(config.connection==='server'){
   // Bedrock's client requires a nonzero ID while initializing; HTTP has no
@@ -113,7 +115,10 @@ class BedrockBot extends EventEmitter {
   if(!this.createClient&&serverAdvertisement?.signalling==='http'){
    try{attachHttpServerTransport(client,serverAdvertisement,{logger:this.logger});}catch(error){try{client.close();}catch{}throw error;}
   }
-  client.viewDistance=4;
+  if(!this.createClient&&destination.connection!=='friend'&&serverAdvertisement?.signalling!=='http'&&client.connection?.nethernet?.webrtc){
+   try{installWebRTC(client.connection.nethernet,{logger:this.logger});}catch(error){try{client.close();}catch{}throw error;}
+  }
+  client.viewDistance=6;
   this.client=client;this.companion.attach(client);const current=()=>this.client===client&&this.generation===gen;
   const finish=reason=>{
    if(!current())return;

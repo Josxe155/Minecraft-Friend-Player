@@ -3,6 +3,7 @@
 // bedrock-protocol 3.62.0 uses the same NetherNet network ID for both
 // legacy signalling and JSON-RPC. Retail type-7 worlds also advertise a
 // separate Player Messaging UUID (PmsgId). Never send raw IDs or SDP to logs.
+const {installWebRTC}=require('./webrtc');
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const validUuid=value=>typeof value==='string'&&UUID.test(value)&&value!=='00000000-0000-0000-0000-000000000000';
 
@@ -19,6 +20,7 @@ function attachFriendTransport(client,logger=console){
   const peer=client.connection?.nethernet;
   const options=client.options?.nethernet;
   if(!peer||!options||typeof peer.connect!=='function')return;
+  if(peer.webrtc)installWebRTC(peer,{logger});
   const route=routeFor(client.nethernet?.session?.current?.properties?.custom?.SupportedConnections,options.networkId);
   if(route.protocol==='jsonrpc'){
    options._signallingProtocol='jsonrpc';

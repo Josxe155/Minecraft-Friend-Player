@@ -40,7 +40,7 @@ test('detecta ambas tecnologías y rechaza anuncios incompatibles',async()=>{
  const n=await detectServer(cfg,{http:noHttp,raknet:unavailable,nethernet});assert.equal(n.transport,'nethernet');
  assert.equal(optionsFor(cfg,{serverAdvertisement:n}).nethernet.networkId,42n);
  await assert.rejects(detectServer(cfg,{http:noHttp,raknet:async()=>({transport:'raknet',protocol:999}),nethernet:unavailable}),/versión/);
- assert.deepEqual(await detectServer(cfg,{http:noHttp,raknet:unavailable,nethernet:unavailable}),{transport:'raknet',verified:false});
+ await assert.rejects(detectServer(cfg,{http:noHttp,raknet:unavailable,nethernet:unavailable}),/No respondió ningún transporte/);
 });
 test('RakNet responde por UDP real y cierra el socket de descubrimiento',async()=>{
  const dgram=require('node:dgram');const s=dgram.createSocket('udp4');
@@ -86,8 +86,7 @@ test('los nombres de partidas anunciados no introducen secuencias de control en 
  assert.doesNotMatch(JSON.stringify(summary),/\\u001b|\\n/);
 });
 test('un puerto personalizado no se sustituye por un mundo NetherNet ajeno',async()=>{
- const result=await detectServer({...cfg,serverPort:25565},{http:noHttp,raknet:async()=>{throw Error('timeout');},nethernet:async()=>{assert.fail('No se debe consultar otro puerto');}});
- assert.deepEqual(result,{transport:'raknet',verified:false});
+ await assert.rejects(detectServer({...cfg,serverPort:25565},{http:noHttp,raknet:async()=>{throw Error('timeout');},nethernet:async()=>{assert.fail('No se debe consultar otro puerto');}}),/No respondió ningún transporte/);
 });
 test('NetherNet tiene plazo de negociación y un timeout de mundo amigo permite reintento limitado',()=>{
  const {EventEmitter}=require('node:events');

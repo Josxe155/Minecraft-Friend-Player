@@ -62,7 +62,7 @@ class Companion {
  isOwner(chat,packet){
   if(normal(chat)!==normal(this.bot.config.owner)||!normal(chat))return false;
   const xuid=packet?.xuid;
-  return !this.ownerXuid||!xuid||String(xuid)===this.ownerXuid;
+  return !this.ownerXuid||String(xuid??'')===this.ownerXuid;
  }
  ownerPosition(){return this.owner&&this.owner.position?{...this.owner.position}:null;}
  setOwner(p){

@@ -79,9 +79,9 @@ async function detectServer(config,{signal,raknet=pingRaknet,nethernet=pingNethe
  if(ads.length)throw Error('El servidor anuncia una versión distinta de la configurada. Revisa la versión de Minecraft.');
  // Never try obsolete RakNet blindly on a modern NetherNet-only server or
  // Aternos when both official/entered routes are unavailable.
- if(aternos&&modern||httpOnly){
+ if(modern){
   const checked=tasks.map(t=>t.type+' '+t.port).join(', ');
-  const cause=Error('No respondió ningún transporte del servidor ('+checked+'). '+(aternos?'Aternos usa 19132 para NetherNet. Comprueba que el servidor esté en línea y la versión en Minecraft.':'Esta versión ya no admite RakNet; comprueba el puerto TCP NetherNet.'));
+  const cause=Error('No respondió ningún transporte del servidor ('+checked+'). '+(aternos?'Aternos usa 19132 para NetherNet. Comprueba que el servidor esté en línea y la versión en Minecraft.':httpOnly?'Esta versión ya no admite RakNet; comprueba el puerto TCP NetherNet.':'No se encontró ningún anuncio compatible; comprueba NetherNet en el puerto TCP del servidor.'));
   cause.code='SERVER_DISCOVERY_UNREACHABLE';throw cause;
  }
  // Legacy/third-party server may block UDP advertisements.

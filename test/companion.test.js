@@ -101,7 +101,7 @@ test('un obstáculo, corrección, daño, desconexión o propietario fuera del al
 });
 test('propietario usa gamertag y XUID cuando está disponible',()=>{
  const {c}=fixture();c.observe('player_list',{records:[{type:'add',username:'Alex',xbox_user_id:'123',uuid:'owner'}]});
- assert.ok(c.isOwner('alex',{xuid:'123'}));assert.ok(!c.isOwner('alex',{xuid:'999'}));assert.ok(!c.isOwner('Otro',{xuid:'123'}));
+ assert.ok(c.isOwner('alex',{xuid:'123'}));assert.ok(!c.isOwner('alex',{xuid:'999'}));assert.ok(!c.isOwner('alex',{xuid:''}));assert.ok(!c.isOwner('alex',{}));assert.ok(!c.isOwner('Otro',{xuid:'123'}));
 });
 test('acciones de juego nunca se delegan al modelo y parar ignora el bloqueo del chatbot',async()=>{
  const f=fixture();let sends=[];let release;let aiCalls=0;

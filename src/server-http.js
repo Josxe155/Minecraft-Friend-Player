@@ -5,6 +5,7 @@ const path=require('node:path');
 const readline=require('node:readline/promises');
 const {root}=require('./config');
 const {readObject,atomicWrite}=require('./local-store');
+const {installWebRTC}=require('./webrtc');
 const validFingerprint=value=>typeof value==='string'&&/^sha256:[a-f0-9]{64}$/i.test(value);
 const pinFile=path.join(root,'.data','nethernet-server-pins.json');
 
@@ -64,6 +65,7 @@ function attachHttpServerTransport(client,ad,{logger=console,makePeer=(...args)=
   if(old.http)return; // already installed
   if(old.running||old._connecting||old.connection)throw Error('El transporte NetherNet HTTP no se instaló antes de iniciar la conexión.');
   const peer=makePeer(0n,client.options.host,{http:getHttpOptions(ad.origin),webrtcBackend:'werift',responseTimeoutMs:60000,inactivityTimeoutMs:15000});
+  if(peer.webrtc)installWebRTC(peer,{logger});
   // Retain the official Bedrock adapter's callbacks; discard the UDP-only
   // discovery peer before any login or connection attempt starts.
   old.close();
