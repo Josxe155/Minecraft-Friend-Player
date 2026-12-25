@@ -2,7 +2,8 @@
 const dgram=require('node:dgram');
 const {isIP}=require('node:net');
 const {randomBytes}=require('node:crypto');
-const {protocolVersionFor}=require('./versions');
+const {protocolVersionFor,compatibleVersion}=require('./versions');
+const {pingHttpServer}=require('./server-http');
 const MAGIC=Buffer.from('00ffff00fefefefefdfdfdfd12345678','hex');
 function raknetAdvertisement(packet,timestamp){
  if(!Buffer.isBuffer(packet)||packet.length<35||packet[0]!==0x1c||packet.readBigInt64BE(1)!==timestamp||!packet.subarray(17,33).equals(MAGIC))return null;
@@ -40,15 +41,26 @@ async function pingNethernet(host,{signal,timeout=4000,makeClient=opts=>new (req
   return {transport:'nethernet',networkId:ad.networkId,protocol:ad.version===4?null:Number(ad.protocol)};
  }finally{client.close();}
 }
-async function detectServer(config,{signal,raknet=pingRaknet,nethernet=pingNethernet,versions=()=>require('bedrock-protocol/src/options').Versions}={}){
+async function detectServer(config,{signal,raknet=pingRaknet,nethernet=pingNethernet,http=pingHttpServer,versions=()=>require('bedrock-protocol/src/options').Versions}={}){
  signal?.throwIfAborted();
  const expected=versions()[protocolVersionFor(config.version)];
+ const modern=expected>=2193;
+ const httpTask=modern?Promise.resolve().then(()=>http(config.serverHost,config.serverPort,{signal})):null;
  const tasks=[Promise.resolve().then(()=>raknet(config.serverHost,config.serverPort,{signal}))];
+ if(httpTask)tasks.unshift(httpTask);
  // A non-standard port cannot identify a LAN NetherNet endpoint on the same host.
  if([19132,7551].includes(config.serverPort))tasks.push(Promise.resolve().then(()=>nethernet(config.serverHost,{signal})));
  const probes=await Promise.allSettled(tasks);
  signal?.throwIfAborted();
  const ads=probes.filter(x=>x.status==='fulfilled').map(x=>x.value).filter(x=>x&&['raknet','nethernet'].includes(x.transport));
+ // Modern dedicated servers advertise HTTP on the exact game port, even
+ // when LAN/UDP announcements are disabled. Only prefer a confirmed endpoint.
+ const direct=ads.find(x=>x.signalling==='http'&&x.transport==='nethernet');
+ if(direct){
+  if(direct.protocol!==null&&direct.protocol!==expected)throw Error('El servidor NetherNet HTTP anuncia una versión distinta de la configurada.');
+  if(direct.version&&direct.protocol===null&&!compatibleVersion(config.version,direct.version))throw Error('El servidor NetherNet HTTP anuncia una versión distinta de la configurada.');
+  return {...direct,verified:direct.protocol===expected||Boolean(direct.version)};
+ }
  // A RakNet advertisement was received from the exact user-selected port.
  // Do not replace a mismatching server with a different LAN world on the same host.
  const chosenPort=ads.find(x=>x.transport==='raknet');

@@ -30,6 +30,7 @@
     "@azure/msal-node": {
       "uuid": "11.1.1"
     },
-    "prismarine-xbox-services": "git+https://github.com/PrismarineJS/prismarine-xbox-services.git#052a9676f514c5470a723651b1dbb1adcf238944"
+    "prismarine-xbox-services": "git+https://github.com/PrismarineJS/prismarine-xbox-services.git#052a9676f514c5470a723651b1dbb1adcf238944",
+    "nethernet": "git+https://github.com/PrismarineJS/node-nethernet.git#6431f0f98a4c82d919e59fdbdb54e576e939b9dd"
   }
 }

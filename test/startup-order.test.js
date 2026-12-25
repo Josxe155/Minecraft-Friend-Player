@@ -9,6 +9,7 @@ const {detectServer,pingRaknet}=require('../src/server-discovery');
 const {checkGroqKey}=require('../src/ai');
 const {checkConfig}=require('../src/config');
 const logger={info(){},warn(){},log(){}};
+const noHttp=async()=>{throw Error('sin HTTP');};
 test('Microsoft se autentica antes de elegir destino y se reutiliza la sesión exacta',async()=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'mfp-auth-'));
  try{
@@ -35,11 +36,11 @@ test('detecta ambas tecnologías y rechaza anuncios incompatibles',async()=>{
  const raknet=async()=>({transport:'raknet',protocol:2193});
  const nethernet=async()=>({transport:'nethernet',protocol:2193,networkId:42n});
  const unavailable=async()=>{throw Error('timeout');};
- assert.equal((await detectServer(cfg,{raknet,nethernet:unavailable})).transport,'raknet');
- const n=await detectServer(cfg,{raknet:unavailable,nethernet});assert.equal(n.transport,'nethernet');
+ assert.equal((await detectServer(cfg,{http:noHttp,raknet,nethernet:unavailable})).transport,'raknet');
+ const n=await detectServer(cfg,{http:noHttp,raknet:unavailable,nethernet});assert.equal(n.transport,'nethernet');
  assert.equal(optionsFor(cfg,{serverAdvertisement:n}).nethernet.networkId,42n);
- await assert.rejects(detectServer(cfg,{raknet:async()=>({transport:'raknet',protocol:999}),nethernet:unavailable}),/versión/);
- assert.deepEqual(await detectServer(cfg,{raknet:unavailable,nethernet:unavailable}),{transport:'raknet',verified:false});
+ await assert.rejects(detectServer(cfg,{http:noHttp,raknet:async()=>({transport:'raknet',protocol:999}),nethernet:unavailable}),/versión/);
+ assert.deepEqual(await detectServer(cfg,{http:noHttp,raknet:unavailable,nethernet:unavailable}),{transport:'raknet',verified:false});
 });
 test('RakNet responde por UDP real y cierra el socket de descubrimiento',async()=>{
  const dgram=require('node:dgram');const s=dgram.createSocket('udp4');
@@ -71,13 +72,13 @@ test('invocación natural Nexus o nexus sin arroba, controles siguen separados',
 test('RakNet en el puerto elegido tiene prioridad, incluso si otro anuncio NetherNet es compatible',async()=>{
  const nethernet=async()=>({transport:'nethernet',protocol:2193,networkId:42n});
  const raknet=async()=>({transport:'raknet',protocol:2193});
- assert.equal((await detectServer(cfg,{raknet,nethernet})).transport,'raknet');
- await assert.rejects(detectServer(cfg,{raknet:async()=>({transport:'raknet',protocol:999}),nethernet}),/puerto indicado.*versión distinta/);
+ assert.equal((await detectServer(cfg,{http:noHttp,raknet,nethernet})).transport,'raknet');
+ await assert.rejects(detectServer(cfg,{http:noHttp,raknet:async()=>({transport:'raknet',protocol:999}),nethernet}),/puerto indicado.*versión distinta/);
 });
 test('cancelar descubrimiento no inicia conexión alternativa',async()=>{
  const controller=new AbortController();
  controller.abort(new Error('cancelado'));
- await assert.rejects(detectServer(cfg,{signal:controller.signal,raknet:()=>{throw Error('no debe ejecutarse')},nethernet:()=>{throw Error('no debe ejecutarse')}}),/cancelado/);
+ await assert.rejects(detectServer(cfg,{http:noHttp,signal:controller.signal,raknet:()=>{throw Error('no debe ejecutarse')},nethernet:()=>{throw Error('no debe ejecutarse')}}),/cancelado/);
 });
 test('los nombres de partidas anunciados no introducen secuencias de control en consola',()=>{
  const {summarize}=require('../src/world-selector');
@@ -85,7 +86,7 @@ test('los nombres de partidas anunciados no introducen secuencias de control en 
  assert.doesNotMatch(JSON.stringify(summary),/\\u001b|\\n/);
 });
 test('un puerto personalizado no se sustituye por un mundo NetherNet ajeno',async()=>{
- const result=await detectServer({...cfg,serverPort:25565},{raknet:async()=>{throw Error('timeout');},nethernet:async()=>{assert.fail('No se debe consultar otro puerto');}});
+ const result=await detectServer({...cfg,serverPort:25565},{http:noHttp,raknet:async()=>{throw Error('timeout');},nethernet:async()=>{assert.fail('No se debe consultar otro puerto');}});
  assert.deepEqual(result,{transport:'raknet',verified:false});
 });
 test('NetherNet tiene plazo de negociación y un timeout de mundo amigo permite reintento limitado',()=>{

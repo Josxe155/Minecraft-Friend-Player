@@ -7,6 +7,7 @@ const {discoverLan}=require('./lan');
 const {detectServer}=require('./server-discovery');
 const {nethernetCapability}=require('./network-diagnostics');
 const {attachFriendTransport}=require('./friend-transport');
+const {attachHttpServerTransport}=require('./server-http');
 const {Companion}=require('./movement');
 const {GoalDirector}=require('./goals');
 const {RecipeBook}=require('./knowledge');
@@ -30,6 +31,8 @@ function waitingForWorld(error){return error?.code==='WORLD_WAITING'||/couldn.t 
 function connectionErrorHint(error,mode="friend"){
  const msg=String(error?.message||'');
  if(/expired_token|device code has expired|authentication failed, timed out/i.test(msg))return 'El código de Microsoft venció. Termina la autorización antes de probar otra conexión.';
+ if(/untrusted nethernet server key/i.test(msg))return 'La clave del servidor HTTP no fue confirmada o cambió. Nexus no conectará sin verificarla.';
+ if(/nethernet http/i.test(msg))return 'Falló la señalización HTTP de NetherNet del servidor. Comprueba el puerto y que el servidor soporte este transporte.';
  if(/connecterror[: ]+14\b/i.test(msg))return 'NetherNet código 14: se agotó el plazo de respuesta de la señalización WebRTC.';
  if(/(?:timed? ?out|timeout)/i.test(msg)){
   if(mode==='server')return 'Tiempo agotado al conectar con el servidor Bedrock. Comprueba que esté encendido, su dominio/IP completo, el puerto Bedrock y que permita conexiones.';
@@ -45,6 +48,9 @@ function optionsFor(config,{choose=chooseInteractively,onWorldSelected=()=>{},la
  const base={username:config.account,offline:false,...(onTransportLog?{conLog:onTransportLog}:{}),...(authflow?{authflow}:{}),onMsaCode:data=>showMicrosoftCode(data,logger),profilesFolder:config.profilesFolder,viewDistance:4,raknetBackend:'jsp-raknet',nethernet:{webrtcBackend:'werift'},...(config.version?{version:protocolVersionFor(config.version)}:{})};
  if(config.connection==='friend')return {...base,connectTimeout:55000,nethernet:{...base.nethernet,signallingConnectTimeout:30000},world:{pickSession:async list=>{const selected=await selectWorld(list,{friendHost:config.friendHost,worldName:config.worldName,version:config.version,choose});onWorldSelected(selected);return selected;}}};
  if(config.connection==='server'){
+  // Bedrock's client requires a nonzero ID while initializing; HTTP has no
+  // remote network ID. The adapter replaces the unused peer before login.
+  if(serverAdvertisement?.signalling==='http')return {...base,transport:'nethernet',host:config.serverHost,port:config.serverPort,skipPing:true,connectTimeout:90000,nethernet:{...base.nethernet,signalling:'lan',networkId:1n}};
   if(serverAdvertisement?.transport==='nethernet')return {...base,transport:'nethernet',host:config.serverHost,skipPing:true,connectTimeout:30000,nethernet:{...base.nethernet,signalling:'lan',networkId:serverAdvertisement.networkId}};
   return {...base,nethernet:undefined,transport:'raknet',host:config.serverHost,port:config.serverPort,skipPing:true};
  }
@@ -78,12 +84,12 @@ class BedrockBot extends EventEmitter {
   }
   if(this.config.connection==='server'){
    const controller=new AbortController();this.discovery=controller;this.phase='discovering';
-   this.logger.info('Detectando RakNet o NetherNet en el servidor indicado...');
+   this.logger.info('Comprobando NetherNet HTTP y RakNet en el puerto del servidor indicado...');
    return this.detect(this.config,{signal:controller.signal}).then(ad=>{
     if(this.closed||this.generation!==gen)return null;
     this.discovery=null;
     this.worldIdentity='server:'+JSON.stringify([this.config.serverHost,this.config.serverPort,require('node:crypto').randomUUID()]);
-    this.logger.info(ad.verified?'Transporte detectado: '+ad.transport+'; versión compatible.':'Sin confirmación de versión por anuncio; se intentará '+ad.transport+'.');
+    this.logger.info(ad.signalling==='http'?'Servidor NetherNet HTTP localizado; '+(ad.verified?'versión compatible.':'versión pendiente de confirmación en el juego.'):ad.verified?'Transporte detectado: '+ad.transport+'; versión compatible.':'Sin anuncio compatible; se intentará '+ad.transport+' en el puerto indicado.');
     return this.open(gen,undefined,ad);
    }).catch(error=>{if(this.generation!==gen||this.closed)return null;this.discovery=null;this.phase='idle';throw error;});
   }
@@ -101,6 +107,7 @@ class BedrockBot extends EventEmitter {
   let transportFailure=null;
   const client=factory(optionsFor(destination,{onTransportLog:(...args)=>{const match=args.join(' ').match(/Server closed connection:\s*(connecterror[: ]+\d+)/i);if(match){transportFailure=match[1];this.logger.warn(connectionErrorHint(Error(transportFailure),this.config.connection));}},choose:this.choose,lanAdvertisement,serverAdvertisement,logger:this.logger,authflow:this.authflow,onWorldSelected:s=>{if(this.generation!==gen||this.closed)return;const p=s.customProperties||{};const host=String(p.hostName||''),world=String(p.worldName||'');this.selectedFriend={friendHost:host,worldName:world};this.worldIdentity='friend:'+(host.includes('|')||world.includes('|')?JSON.stringify([host,world]):host+'|'+world);}}));
   if(!this.createClient&&destination.connection==='friend')attachFriendTransport(client,this.logger);
+  if(!this.createClient&&serverAdvertisement?.signalling==='http')attachHttpServerTransport(client,serverAdvertisement,{logger:this.logger});
   client.viewDistance=4;
   this.client=client;this.companion.attach(client);const current=()=>this.client===client&&this.generation===gen;
   const finish=reason=>{
