@@ -20,9 +20,11 @@
 
 ## ✨ Características actuales
 
-Cliente local que intenta incorporarse a un mundo multijugador de Bedrock ya abierto por un amigo de Xbox, o a un mundo visible en la red LAN; no crea un servidor dedicado ni un Realm.
+Cliente local que intenta incorporarse como un jugador a mundos de amigos Xbox, LAN o servidores Bedrock compatibles configurados por el propietario. No crea un servidor ni un Realm.
 
-- 🌍 Conexión a mundos de amigos mediante Xbox (Nethernet), con selección de mundo.
+- 🌍 Conexión a mundos de amigos mediante Xbox (Nethernet), LAN o servidores Bedrock RakNet configurados por dominio/IP y puerto.
+- 🎯 Objetivos por cantidad de recursos comprobados en inventario y búsqueda de rutas planas conocidas.
+- 📚 Consulta pública de Minecraft Wiki, guía de recetas y mapa de semillas autorizado.
 - 🧠 Chat con Groq y respaldo exclusivamente gratuito de OpenRouter.
 - 💾 Memoria en Cloud Firestore por jugador y mundo; Realtime Database para estado y cuotas.
 - 🩺 Estado del jugador: salud, hambre, posición, dimensión, tiempo e inventario observados.
@@ -47,7 +49,7 @@ Cliente local que intenta incorporarse a un mundo multijugador de Bedrock ya abi
 | 🧠 IA | Claves de Groq Free y/o OpenRouter Free, opcionales para el chat |
 | 🌐 Red | Acceso a Internet para Xbox, Firebase e IA; conexión UDP/WebRTC para el modo amigo |
 
-> No necesitas contratar un servidor dedicado de Minecraft ni un Realm. El bot intenta entrar al mundo multijugador que ya está abierto por un amigo. El anfitrión debe permanecer en su mundo.
+> No necesitas contratar un servidor dedicado de Minecraft ni un Realm. El bot puede intentar entrar al mundo de un amigo (el anfitrión debe mantenerlo abierto) o conectarse a un servidor Bedrock existente que autorice bots.
 
 ### ⚡ Arranque rápido (sin entrar a la carpeta)
 
@@ -176,7 +178,9 @@ Ejecuta `npm run setup` en Termux, Windows o Linux. También se abre automática
 
 | Pregunta | Qué responder |
 |---|---|
-| Tipo de conexión | `friend` para entrar al mundo de un amigo por Xbox. `lan` para intentar un mundo visible en la red local. |
+| Tipo de conexión | `friend` para entrar al mundo de un amigo por Xbox, `lan` para un mundo visible en red local, `server` para un servidor Bedrock existente compatible con RakNet. |
+| Servidor | Solo en modo server, indica dominio o IP y puerto UDP; por defecto 19132. No proporciona acceso a servidores sin tu autorización. |
+| Semilla | Opcional para tu propio mundo LAN o de amigo; se guarda en config.local.json y no se envía al servidor ni a servicios de IA. |
 | IP LAN | La IP privada del dispositivo anfitrión; si Minecraft y Termux están en el mismo teléfono, prueba `127.0.0.1`. Si no responde, prueba la IP Wi-Fi privada del anfitrión. |
 | Transporte LAN | `nethernet` para Bedrock actual (descubrimiento UDP 7551 automático); `raknet` solo para mundos antiguos, con puerto 19132 si corresponde. |
 | Alias de cuenta del bot | Un identificador local, ej. `cuenta-bot`. No es la contraseña ni necesariamente el gamertag. |
@@ -209,7 +213,7 @@ Las claves de Firebase y de IA se guardan en archivos locales ignorados por Git.
 
 ### Primer inicio y prueba de partida
 
-1. En Minecraft, usa la cuenta del anfitrión para abrir el mundo, habilita multijugador y permite los amigos. Añade como amigo a la cuenta Microsoft/Xbox independiente que usará el bot.
+1. Para mundos de amigos o LAN, abre el mundo y habilita multijugador. Para un servidor, confirma que admite clientes automatizados y configura su dirección y puerto en el asistente. Añade como amigo a la cuenta Microsoft/Xbox independiente que usará el bot.
 2. Ejecuta `npm start`. La consola puede mostrar un enlace y un código de dispositivo para autorizar la cuenta del bot con Microsoft. Úsalos directamente en el sitio oficial indicado; nunca envíes el código a otra persona.
 3. Si no has fijado un mundo exacto, selecciona el tuyo de la lista cuando aparezca. Espera el mensaje `Bot presente en el mundo multijugador`. Confirma que aparece como jugador en Minecraft.
 4. Escribe `@Friend hola`, adaptándolo al alias que configuraste. Si Firebase y la IA están correctamente configurados, el bot intentará responder. En terminal interactiva, escribe `estado` para consultar su estado o `salir` para desconectarlo.
@@ -296,11 +300,23 @@ Con el bot dentro de un **mundo de prueba propio**, escribe estos mensajes (adap
 | `@Nexus quieto` | Cancela seguimiento y tareas de bloques; tiene prioridad incluso si la IA está respondiendo. |
 | `@Nexus comportamiento` | Estado de la tarea y causa de parada. |
 
+### 🎯 Objetivos de recolección y navegación
+
+- `@Nexus consigue 64 stacks de madera` registra una meta de **4096 troncos**; `@Nexus consigue 16 troncos`, `@Nexus anda a la madera`, `@Nexus consigue 10 diamantes`, `@Nexus consigue 32 piedra` o `@Nexus consigue 8 hierro` fijan otras metas.
+- `@Nexus objetivo` consulta la cantidad real en inventario. `@Nexus reanuda objetivo` reanuda una meta pausada; `@Nexus cancela objetivo` o `@Nexus quieto` cancela.
+- El planificador solo cuenta objetos reales del inventario. Puede buscar bloques del recurso en subchunks conocidos, rodear obstáculos en terreno plano, intentar acercarse a objetos caídos cercanos al bloque trabajado y esperar inventario confirmado. Se pausa al quedar sin herramientas, espacio, terreno seguro, confirmaciones o después de cinco minutos. No fabrica objetos ni cuenta roturas como botín.
+- Una meta de 4096 troncos supera el espacio normal de un inventario de 36 ranuras (2304 unidades); el almacenamiento automático en cofres todavía está pendiente. El objetivo actual vive en la sesión y no se reanuda por sorpresa después de un reinicio.
+- `@Nexus coloca una mesa de crafteo` intenta colocar una que ya exista en su barra rápida. `@Nexus craftea un hacha`, `@Nexus receta de mesa de crafteo`, `@Nexus receta de pico` consultan los materiales del inventario y el plan de fabricación. El bot registra los IDs de recetas que anuncia el mundo, pero todavía no envía transacciones de fabricación.
+- `@Nexus en qué capa hay diamantes` ofrece una guía de altura basada en la generación moderna; `@Nexus busca en wiki Diamond Ore` hace una búsqueda explícita en la API pública de Minecraft Wiki sin clave ni historial privado. No es Google y no inventa resultados si la wiki no responde.
+- `@Nexus Chunk Base` ofrece el [mapa de semillas](https://www.chunkbase.com/apps/seed-map). En la configuración privada puedes indicar la semilla numérica de tu propio mundo; escribe `semilla` solo en la terminal local para consultarla. No se descubre la semilla oculta de un servidor ni se envía una semilla automáticamente. Las predicciones de estructuras requieren la versión y semilla correctas; aún no hay navegación autónoma a ellas.
+
 El controlador conserva hasta 96 subchunks, acepta paletas de red sin caché e identificadores de bloque normales o hash. Solicita solo pequeñas regiones cercanas si faltan datos. Trata zonas desconocidas, líquidos, desniveles y obstáculos como no transitables. No simula teletransporte, vuelo, modo creativo, consumo de objetos ni botín. Los comandos de acción no gastan cuotas de IA.
 
-Las pruebas serializan/deserializan paquetes de las tres versiones y ejercitan subchunks, movimiento y confirmaciones simuladas. **No ha habido todavía una conexión de prueba con un mundo real de Minecraft.** No se garantiza que cada variante de red/servidor admita las acciones. Quedan por desarrollar navegación alrededor de obstáculos, saltos, recolección de objetos caídos, elaboración de herramientas, comida, combate y supervivencia autónoma de largo plazo. Los comandos experimentales no deben probarse en un mundo importante hasta comprobarlos en uno de prueba.
+Las pruebas serializan/deserializan paquetes de las tres versiones y ejercitan subchunks, movimiento y confirmaciones simuladas. **No ha habido todavía una conexión de prueba con un mundo real de Minecraft.** No se garantiza que cada variante de red/servidor admita las acciones. La navegación plana con rutas pequeñas y recogida por aproximación está implementada de forma experimental. Quedan por desarrollar navegación vertical y global, saltos, crafteo confirmado, almacenamiento en cofres, comida, combate y supervivencia autónoma de largo plazo. Los comandos experimentales no deben probarse en un mundo importante hasta comprobarlos en uno de prueba.
 
 La detección LAN se comprobó con un anuncio UDP real en un entorno local simulado. El anfitrión debe tener su mundo abierto, aceptar al bot como amigo e invitarlo/permitirle entrar según permisos de Minecraft. La conexión por Xbox está basada en la API documentada de bedrock-protocol 3.62.0; no se ha probado aún una partida real ni se ha autenticado ninguna cuenta.
+
+Referencias de conocimiento: [Mojang — generación de minerales](https://www.minecraft.net/en-us/article/caves---cliffs--part-ii-out-today-java), [Minecraft Wiki](https://minecraft.wiki/), [Chunk Base — Seed Map](https://www.chunkbase.com/apps/seed-map).
 
 Referencias de movimiento y bloques: [Mojang — Player Movement Overview](https://github.com/Mojang/bedrock-protocol-docs/blob/main/additional_docs/PlayerMovementOverview.md), [esquemas de Bedrock de Minecraft Data](https://github.com/PrismarineJS/minecraft-data), [Prismarine Registry](https://github.com/PrismarineJS/prismarine-registry), [codificación de paletas de Dragonfly](https://github.com/df-mc/dragonfly/blob/master/server/world/chunk/encoding.go).
 

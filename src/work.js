@@ -52,6 +52,7 @@ function canHarvest(tool,block){if(!tool||!block)return false;const n=block.name
 function chooseTool(life,mode){
  const items=life.hotbar();
  if(mode==='chop'){const axe=items.find(i=>/_axe$/.test(i.name));if(axe)return axe;const slot=life.inventoryStacks?.slice(0,9).findIndex(i=>i?.network_id===0);if(slot>=0)return {slot,item:life.inventoryStacks[slot],name:'mano'};return null;}
+ if(mode==='table')return items.find(i=>i.name==='crafting_table')??null;
  if(mode==='mine')return items.filter(i=>/_pickaxe$/.test(i.name)).sort((a,b)=>tier(b.name)-tier(a.name))[0]??null;
  return items.find(i=>building.has(i.name))??null;
 }
@@ -61,4 +62,4 @@ function equip(client,runtimeId,tool){
 function placement(target,eye,tool){
  return {transaction:{legacy:{legacy_request_id:0},transaction_type:'item_use',actions:[],transaction_data:{action_type:'click_block',trigger_type:'player_input',block_position:target.support,face:1,hotbar_slot:tool.slot,hand:'main_hand',held_item:tool.item,player_pos:{x:eye.x,y:eye.y-1.62,z:eye.z},click_pos:{x:.5,y:1,z:.5},block_runtime_id:target.block.runtimeId,client_prediction:'success',client_cooldown_state:'off'}}};
 }
-module.exports={selectBreak,selectBuild,chooseTool,equip,placement,isAir,canHarvest};
+module.exports={selectBreak,selectBuild,chooseTool,equip,placement,isAir,canHarvest,ray};

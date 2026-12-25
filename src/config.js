@@ -1,15 +1,19 @@
 'use strict';
 const fs=require('node:fs');
 const path=require('node:path');
-const {isIPv4}=require('node:net');
+const {isIPv4,isIP}=require('node:net');
 const root=path.resolve(__dirname,'..');
 const {normalizeVersion,DEFAULT_VERSION}=require('./versions');
 function checkConfig(value){
  if(!value||typeof value!=='object'||Array.isArray(value))throw Error('La configuración debe ser un objeto JSON.');
  const clean=(key,max=100)=>{const v=value[key];if(v==null)return '';if(typeof v!=='string'||v.length>max||/[\x00-\x1f\x7f]/.test(v))throw Error('Configuración inválida: '+key);return v.trim();};
- const connection=clean('connection');if(!['friend','lan'].includes(connection))throw Error('connection debe ser friend o lan (no un servidor dedicado).');
+ const connection=clean('connection');if(!['friend','lan','server'].includes(connection))throw Error('connection debe ser friend, lan o server.');
  const account=clean('account');if(!account)throw Error('Indica un alias local para la cuenta del bot.');
  const friendHost=clean('friendHost'),worldName=clean('worldName'),version=normalizeVersion(clean('version'))||DEFAULT_VERSION,lanHost=clean('lanHost');
+ const serverHost=clean('serverHost',253),serverPort=value.serverPort??19132;
+ if(!Number.isInteger(serverPort)||serverPort<1||serverPort>65535)throw Error('Puerto del servidor inválido.');
+ if(connection==='server'&&(!serverHost||(!isIP(serverHost)&&!(/^(?=.{1,253}$)[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/i.test(serverHost)&&!serverHost.includes('..')))))throw Error('Indica el dominio o IP del servidor, sin URL ni contraseña.');
+ const worldSeed=clean('worldSeed',25);if(worldSeed){try{if(!/^-?\d{1,19}$/.test(worldSeed)||BigInt(worldSeed)<-(1n<<63n)||BigInt(worldSeed)>=(1n<<63n))throw Error();}catch{throw Error('Semilla no válida: usa el número de 64 bits de tu mundo.');}}
  const owner=clean('owner'),botAlias=clean('botAlias')||'Friend';
  const firebaseProjectId=clean('firebaseProjectId'),firebaseCredentialPath=clean('firebaseCredentialPath',500),firebaseDatabaseUrl=clean('firebaseDatabaseUrl',300);
  if(firebaseDatabaseUrl){let url;try{url=new URL(firebaseDatabaseUrl);}catch{throw Error('URL de Realtime Database no válida.');}
@@ -23,7 +27,7 @@ function checkConfig(value){
  const lanPort=value.lanPort??19132;if(!Number.isInteger(lanPort)||lanPort<1||lanPort>65535)throw Error('lanPort no válido.');
  if(connection==='lan'&&(!isIPv4(lanHost)||!(/^(?:127\.|10\.|192\.168\.|169\.254\.|172\.(?:1[6-9]|2[0-9]|3[01])\.)/.test(lanHost))))throw Error('Indica una IP IPv4 privada del anfitrión, por ejemplo 127.0.0.1 o 192.168.1.20.');
  if(value.autoReconnect&&connection==='friend'&&!(friendHost&&worldName))throw Error('La reconexión automática exige anfitrión y mundo exactos.');
- return {account,connection,friendHost,worldName,version,lanHost,lanPort,lanTransport,autoReconnect:value.autoReconnect===true,owner,botAlias,chatAccess,firebaseProjectId,firebaseCredentialPath,firebaseDatabaseUrl,groqFreePlanConfirmed:value.groqFreePlanConfirmed===true,profilesFolder:path.join(root,'.data','auth')};
+ return {account,connection,friendHost,worldName,version,lanHost,lanPort,lanTransport,serverHost,serverPort,worldSeed,autoReconnect:value.autoReconnect===true,owner,botAlias,chatAccess,firebaseProjectId,firebaseCredentialPath,firebaseDatabaseUrl,groqFreePlanConfirmed:value.groqFreePlanConfirmed===true,profilesFolder:path.join(root,'.data','auth')};
 }
 function loadConfig(file=path.join(root,'config.local.json')){
  try{return checkConfig(JSON.parse(fs.readFileSync(file,'utf8')));}

@@ -10,6 +10,8 @@ const {createAI}=require('./ai');
 const {attachChat}=require('./game-chat');
 const {describeCommand}=require('./commands');
 const {actionFor}=require('./movement');
+const {goalFor}=require('./goals');
+const {knowledgeFor,answerKnowledge}=require('./knowledge');
 const {deadline}=require('./deadline');
 const {initFirebase,createFirestoreMemory,createRealtimeQuota,attachRealtimeStatus}=require('./firebase-memory');
 const {BedrockBot}=require('./bot');
@@ -61,10 +63,19 @@ async function main(){
    if(process.stdin.isTTY&&!rl){
     rl=readline.createInterface({input:process.stdin,output:process.stdout});
     console.log('Comandos locales: estado, salud, hambre, ubicación, inventario, hora, recursos, sígueme, mírame, quieto, saluda, tala, mina, construye, comportamiento, ayuda, salir.');
-    rl.on('line',cmd=>{
+    rl.on('line',async cmd=>{
      if(cmd.trim().toLowerCase()==='salir')void stop();
      else if(cmd.trim().toLowerCase()==='estado')console.log(JSON.stringify(bot.status(),null,2));
-     else {const action=actionFor(cmd);console.log((action?bot.companion.command(action):describeCommand(cmd,bot.life.snapshot()))||'Comando desconocido. Escribe ayuda.');}
+     else {try{
+      if(cmd.trim().toLowerCase()==='semilla'){console.log(config.worldSeed?'Semilla privada indicada: '+config.worldSeed+' | https://www.chunkbase.com/apps/seed-map':'No has indicado una semilla autorizada.');return;}
+      const action=actionFor(cmd),goal=goalFor(cmd),knowledge=knowledgeFor(cmd);
+      let answer;
+      if(goal)answer=bot.goals.command(goal);
+      else if(action){if(action==='stop')bot.goals.command({type:'cancel'});else if(action!=='status')bot.goals.pause('orden manual del propietario');answer=bot.companion.command(action);}
+      else if(knowledge)answer=await answerKnowledge(knowledge,bot);
+      else answer=describeCommand(cmd,bot.life.snapshot());
+      console.log(answer||'Comando desconocido. Escribe ayuda.');
+     }catch{console.warn('No se pudo completar el comando local.');}}
     });
    }
  });

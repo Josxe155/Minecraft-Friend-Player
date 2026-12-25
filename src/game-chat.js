@@ -3,6 +3,8 @@ const {safeChat}=require('./ai');
 const {describeCommand}=require('./commands');
 const {deadline}=require('./deadline');
 const {actionFor}=require('./movement');
+const {goalFor}=require('./goals');
+const {knowledgeFor,answerKnowledge}=require('./knowledge');
 const norm=v=>String(v||'').replace(/§./g,'').normalize('NFKC').trim().toLowerCase();
 function addressed(packet,{owner,botAlias,chatAccess},ownName){
  if(packet?.type!=='chat'||typeof packet.source_name!=='string'||typeof packet.message!=='string'||!ownName)return null;
@@ -29,14 +31,23 @@ function attachChat(bot,{config,ai,memory,logger=console,readTimeoutMs=10000,now
  bot.on('game-chat',async(packet,client)=>{
   const chat=addressed(packet,config,client.username);
   if(!chat||!bot.worldIdentity||!bot.life.spawned)return;
-  const action=actionFor(chat.text);
-  if(action&&bot.companion){
+  const action=actionFor(chat.text),goal=goalFor(chat.text);
+  if((action||(goal&&bot.goals))&&bot.companion){
    // Movement is an independent deterministic control, never a model tool.
    const isOwner=bot.companion.isOwner(chat.sender,packet);
-   const controlKey=chat.sender+':'+action;
+   const controlKey=chat.sender+':'+(goal?goal.type+':'+(goal.material??''):action);
    const recent=now()-(controlReplies.get(controlKey)??-Infinity)<2000;
-   if(recent&&action!=='stop')return;
-   const reply=isOwner?bot.companion.command(action):'Ese control está reservado al propietario.';
+   const urgent=action==='stop'||goal?.type==='cancel';
+   if(recent&&!urgent)return;
+   let reply='Ese control está reservado al propietario.';
+   if(isOwner){
+    if(goal)reply=bot.goals.command(goal);
+    else{
+     if(action==='stop')bot.goals?.command({type:'cancel'});
+     else if(action!=='status')bot.goals?.pause('orden manual del propietario');
+     reply=bot.companion.command(action);
+    }
+   }
    if(!recent){controlReplies.set(controlKey,now());while(controlReplies.size>100)controlReplies.delete(controlReplies.keys().next().value);try{await send(client,reply);}catch{logger.warn('No se pudo responder al control.');}}
    return;
   }
@@ -46,7 +57,8 @@ function attachChat(bot,{config,ai,memory,logger=console,readTimeoutMs=10000,now
   const active=()=>!controller.signal.aborted&&bot.client===client&&bot.worldIdentity===world&&bot.life.spawned;
   try{
    const state=bot.life.snapshot();
-   const local=describeCommand(chat.text,state);
+   const knowledge=knowledgeFor(chat.text);
+   const local=knowledge?await answerKnowledge(knowledge,bot):describeCommand(chat.text,state);
    if(local){if(active())await send(client,local);return;}
    if(!ai||!memory)return;
    const previous=await deadline(()=>memory.read(world,chat.sender),readTimeoutMs,'Lectura de memoria');

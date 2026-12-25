@@ -3,7 +3,7 @@ const norm=s=>String(s??'').normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase(
 const display=v=>v??'sin datos';
 function describeCommand(input,state){
  const command=norm(input);
- if(['ayuda','help','comandos'].includes(command))return 'Estado, salud, hambre, ubicación, inventario, hora, recursos. Owner: sígueme, mírame, quieto, saluda, tala, mina, construye, comportamiento.';
+ if(['ayuda','help','comandos'].includes(command))return 'Estado, salud, inventario, recursos, hora, ubicación. Owner: sígueme, quieto, tala, mina, construye, consigue 16 troncos, objetivo. Info: wiki, Chunk Base.';
  if(command==='estado')return 'Estado: '+(state.spawned?'en el mundo':'sin aparecer')+' | Salud: '+display(state.health)+' | Hambre: '+display(state.hunger)+' | '+state.objective;
  if(command==='salud')return 'Salud: '+display(state.health);
  if(command==='hambre')return 'Hambre: '+display(state.hunger);
